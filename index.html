@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Personalize a Royal Enfield Hunter 350 em 3D.">
+  <title>Royal Enfield Hunter 350 — Studio de Customização</title>
+</head>
+<body>
+  <main class="studio">
+    <header class="top">
+      <h1>Royal Enfield <span>/ Hunter 350</span></h1>
+      <div class="top-meta">
+        <p>Studio de customização</p>
+        <a href="#legislacao">Legislação ↗</a>
+      </div>
+    </header>
+    <section class="stage" aria-label="Estúdio 3D" aria-busy="true">
+      <canvas id="bike" tabindex="-1" aria-label="Modelo 3D da Hunter 350. Use as setas para girar e mais ou menos para ajustar o zoom."></canvas>
+      <div class="loading" id="loading">
+        <label for="model-progress">Carregando modelo</label>
+        <progress id="model-progress" max="100" value="0"></progress>
+      </div>
+      <p id="viewer-error" class="stage-error" role="status" hidden>Não foi possível carregar o modelo 3D. Verifique se o navegador oferece suporte a WebGL.</p>
+      <p id="drag-hint" class="drag-hint" aria-hidden="true" hidden>Arraste para girar · 360°</p>
+    </section>
+    <section class="editor" aria-label="Personalização"></section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
