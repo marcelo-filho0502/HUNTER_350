@@ -1,3 +1,5 @@
+import { rimModels, tireModels } from './runningGearModels.js';
+
 export const headlightModels = {
   original:       {name:'Original halógeno', width:.095, height:.095, depth:.114},
   modernLed:      {name:'LED original moderno', width:.093, height:.093, depth:.099},
@@ -31,10 +33,24 @@ export const mirrorModels = {
   teardrop:      {name:'Gota', width:.129, height:.085, rise:.150, reach:.122}
 };
 
+export const plateMountModels = {
+  original: {name:'Original central', x:-1.031, y:.531, angle:-.28, railSpacing:.044},
+  compact: {name:'Suporte compacto', x:-1.007, y:.584, angle:-.20, railSpacing:.035},
+  low: {name:'Suporte baixo', x:-1.074, y:.481, angle:-.16, railSpacing:.048},
+  sport: {name:'Suporte esportivo', x:-1.039, y:.567, angle:-.40, railSpacing:.027},
+  sideLeft: {name:'Lateral esquerda', x:-.907, y:.404, z:-.251, angle:-.12,
+    points:[[-.699,.323,-.112],[-.716,.336,-.177],[-.845,.393,-.198]]},
+  sideRight: {name:'Lateral direita', x:-.921, y:.491, z:.274, angle:-.19,
+    points:[[-.702,.325,.112],[-.738,.443,.138],[-.803,.473,.233]]}
+};
+
 export const modelParts = {
   tailLight: { title:'Lanterna traseira', models:tailLightModels },
   headlight: { title:'Farol dianteiro', models:headlightModels },
-  mirrors: { title:'Retrovisores', models:mirrorModels }
+  mirrors: { title:'Retrovisores', models:mirrorModels },
+  wheels: { title:'Rodas', models:rimModels },
+  tires: { title:'Pneus', models:tireModels },
+  plate: { title:'Suporte da placa', models:plateMountModels }
 };
 
 export const defaultModels = Object.fromEntries(Object.keys(modelParts).map(part=>[part,'original']));

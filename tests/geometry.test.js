@@ -24,13 +24,27 @@ test('motocicleta e todas as variantes têm malhas finitas e preservam as oito c
   t.after(() => { delete globalThis.document; delete globalThis.Path2D; });
   const { bike, finishes, buildModel } = createBike();
   assert.deepEqual(Object.keys(finishes), ['paint', 'logo', 'trim', 'seat', 'rim', 'shocks', 'shockBody', 'exhaust']);
-  for (const finish of Object.values(finishes)) assert.ok(bike.children.some(part => part.mat === finish));
+  for (const [key, finish] of Object.entries(finishes)) {
+    if (key !== 'rim') assert.ok(bike.children.some(part => part.mat === finish));
+  }
   for (const part of bike.children) assert.ok(transform(part).every(Number.isFinite));
   for (const [part, {models}] of Object.entries(modelParts)) {
     for (const id of Object.keys(models)) {
       const meshes = buildModel[part](id).children;
-      assert.ok(meshes.length > 0, part + '/' + id);
-      assert.ok(meshes.every(mesh => transform(mesh).every(Number.isFinite)), part + '/' + id);
+      const description = part + '/' + id;
+      if (part === 'wheels') assert.ok(meshes.some(mesh => mesh.mat === finishes.rim));
+      assert.ok(meshes.length > 0, description);
+      for (const mesh of meshes) {
+        const data = transform(mesh);
+        assert.ok(data.every(Number.isFinite), description);
+        if (part !== 'plate') continue;
+        const [axleX, axleY] = bikeAnchors.rearAxle;
+        for (let i = 0; i < data.length; i += 8) {
+          if (id.startsWith('side') && Math.abs(data[i+2]) > .075) continue;
+          const rearRadius = Math.hypot(data[i] - axleX, data[i+1] - axleY);
+          assert.ok(rearRadius > axleY + .025, description + ' invade a folga do pneu traseiro');
+        }
+      }
     }
   }
 });

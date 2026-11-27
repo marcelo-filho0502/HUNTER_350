@@ -9,7 +9,10 @@ import { addExhaust } from './mechanical/exhaust.js';
 import { createTailLight } from './accessories/tailLights.js';
 import { createHeadlight } from './accessories/headlights.js';
 import { createMirrors } from './accessories/mirrors.js';
-import { addWheels } from './mechanical/wheels.js';
+import { addRims } from './mechanical/wheels.js';
+import { addBrakes } from './mechanical/brakes.js';
+import { addTires } from './mechanical/tires.js';
+import { addPlateMount } from './accessories/plateMounts.js';
 import { addFrame } from './body/frame.js';
 import { addFenders } from './body/fenders.js';
 import { addTank } from './body/tank.js';
@@ -34,7 +37,7 @@ export function createBike() {
     lensShell, lensWhite, mirrorGlass } = materials;
   const { mesh, bar, fixing, decal } = helpers;
 
-  addWheels(context);
+  addBrakes(context);
   addFrame(context);
   const rearFender = addFenders(context);
   const logo = addTank(context);
@@ -50,16 +53,24 @@ export function createBike() {
   addRearBrakeControl(context);
   addInstruments(context);
   const mirrorAnchors = addHandlebar(context);
-  addRearCarrier(context, rearFender);
+  addRearCarrier(context);
   addTransmission(context);
   addFootControls(context);
   finishFork(context);
 
+  const buildGroup = build => (id, preview = false) => {
+    const group = new Group();
+    build({ ...context, helpers: createMeshHelpers(group, materials) }, id, preview);
+    return group;
+  };
   const finishes = { paint, logo, trim, seat, rim, shocks, shockBody, exhaust };
   for (const [part, name] of editableParts) finishes[part].name = name;
   return {
     bike, finishes,
     buildModel: {
+      wheels: buildGroup(addRims),
+      tires: buildGroup(addTires),
+      plate: buildGroup((mount, id) => addPlateMount(mount, rearFender, id)),
       tailLight: id => createTailLight(id,tailMount,optics),
       headlight: id => createHeadlight(id,headlamp,forkSpacing,{
         dark:enamel,chrome:machined,reflector:bright,lens:lensShell,optical,white:lensWhite

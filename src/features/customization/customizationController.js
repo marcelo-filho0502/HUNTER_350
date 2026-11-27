@@ -6,16 +6,18 @@ export function createCustomizationController() {
   const finishes = readFinishes();
   const models = readModels();
   let viewer;
+  let saved = true;
 
   function save() {
     saveFinishes(finishes, models);
   }
 
   function autosave() {
-    try { save(); } catch {}
+    try { save(); saved = true; } catch { saved = false; }
   }
 
   return {
+    get saved() { return saved; },
     finishes,
     models,
     attach(visualizer) { viewer = visualizer; },

@@ -16,12 +16,20 @@ export const length = a => Math.hypot(...a);
 export const unit = a => a.map(x=>x/(length(a)||1));
 const tau = Math.PI*2;
 const grid = (columns,rows,sample) => {
-  const data=[];
-  for(let j=0;j<rows;j++) for(let i=0;i<columns;i++){
-    const a=i/columns,b=(i+1)/columns,c=j/rows,d=(j+1)/rows;
-    for(const [u,v] of [[a,c],[b,c],[b,d],[a,c],[b,d],[a,d]]){
-      data.push(...sample(u,v),u,v);
+  const data = [];
+  const rowAt = j => Array.from({length: columns+1}, (_,i) => {
+    const u = i/columns, v = j/rows;
+    return [...sample(u,v),u,v];
+  });
+  // The output is non-indexed for batching. Reuse the samples shared by adjacent triangles.
+  let previous = rowAt(0);
+  for (let j = 1; j <= rows; j++) {
+    const row = rowAt(j);
+    for (let i = 0; i < columns; i++) {
+      const a = previous[i], b = previous[i+1], c = row[i+1], d = row[i];
+      data.push(...a,...b,...c,...a,...c,...d);
     }
+    previous = row;
   }
   return data;
 };

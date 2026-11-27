@@ -1,27 +1,40 @@
 import { CatmullRomCurve3, SurfaceGeometry, Vector3 } from '../../renderer/geometry.js';
 
+import { tireModels } from '../../data/runningGearModels.js';
+
 const turn = 2 * Math.PI;
 const clamp = (value) => Math.min(1, Math.max(0, value));
 
-export function addTire({ mesh, curve, decal }, rubber, x, height, rear) {
+export function addTires({ helpers, materials, anchors }, id, preview) {
+  const { frontAxle, rearAxle } = anchors;
+  for (const [x,height] of preview ? [frontAxle] : [rearAxle,frontAxle])
+    addTire(helpers,materials.tireRubber,x,height,x<0,tireModels[id],preview);
+}
+
+function addTire({ mesh, curve, decal }, rubber, x, height, rear, model, preview) {
   const halfWidth = rear ? .070 : .055;
   // Radius and signed half-width, from bead to bead over the tread.
+  const { pitch, shoulder, fullness, channels, depth } = model;
+  const halfProfile = [
+    [height,0],[height-.0025,.35],[height-.011+shoulder,.74],
+    [height-.027+shoulder,.99],[height-.048,.96],[.228,.76],[.220,.52]
+  ].map(([radius,width],i) => [radius, width*halfWidth*(i < 5 ? 1+fullness : 1)]);
   const profile = new CatmullRomCurve3([
-    [.220,-.52], [.228,-.76], [height-.048,-.96],
-    [height-.027,-.99], [height-.011,-.74], [height-.0025,-.35],
-    [height,0], [height-.0025,.35], [height-.011,.74],
-    [height-.027,.99], [height-.048,.96], [.228,.76], [.220,.52]
-  ].map(([radius, width]) => new Vector3(radius, width * halfWidth, 0)));
-  const pitch = rear ? 34 : 36;
+    ...halfProfile.slice(1).reverse().map(([r,z])=>new Vector3(r,-z,0)),
+    ...halfProfile.map(([r,z])=>new Vector3(r,z,0))
+  ]);
+  const repeats = pitch - (rear ? 2 : 0);
   const grooves = (u, v) => {
     const side = Math.abs(v - .5) * 2;
-    const phase = u * pitch + (v < .5 ? .49 : 0);
-    const cut = (path, width) => clamp((width - Math.abs(Math.sin(Math.PI * path))) * 9);
-    const main = cut(phase + side * (.42 + side * 1.8), .30)
-      * clamp((side-.05)*22) * clamp((.55-side)*24);
-    const branch = cut(phase + .43 + side * .85, .21)
-      * clamp((side-.29)*30) * clamp((.56-side)*30);
-    return .0026 * Math.max(main, .69 * branch);
+    const phase = u * repeats + (v < .5 ? .49 : 0);
+    let relief = 0;
+    for (const [start,end,offset,sweep,bend,width,strength] of channels) {
+      const path = phase + offset + side*(sweep + side*bend);
+      const cut = clamp((width-Math.abs(Math.sin(Math.PI*path)))*9);
+      const envelope = clamp((side-start)*30) * clamp((end-side)*30);
+      relief = Math.max(relief,cut*envelope*strength);
+    }
+    return depth*relief;
   };
   function point(u, v, relief = 0, tread = true) {
     const [r,z] = profile.at(v);
@@ -29,7 +42,8 @@ export function addTire({ mesh, curve, decal }, rubber, x, height, rear) {
     const angle = u * turn;
     return [x+radius*Math.cos(angle),height+radius*Math.sin(angle),z];
   }
-  mesh(new SurfaceGeometry(pitch*12, 34, point), rubber, 0,0,0);
+  mesh(new SurfaceGeometry(repeats*(preview ? 6 : 12), preview ? 18 : 36, point), rubber, 0,0,0);
+  if (preview) return;
 
   const lettering = decal(.173,.021,(ink,w,h)=>{
     ink.fillStyle='#414346';

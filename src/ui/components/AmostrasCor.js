@@ -9,6 +9,7 @@ export function createSwatch(name, color, onSelect) {
   sample.style.setProperty('--swatch', color);
   const label = document.createElement('span');
   label.textContent = name;
+  button.title = name;
   button.append(sample, label);
   button.addEventListener('click', () => onSelect(color));
   return {
@@ -25,7 +26,8 @@ export function AmostrasCor(onSelect, onOpen) {
   const element = document.createElement('div');
   element.id = 'part-colors';
   element.className = 'finish-controls';
-  element.setAttribute('role', 'tabpanel');
+  element.setAttribute('role', 'group');
+  element.setAttribute('aria-label', 'Cores disponíveis');
 
   const track = document.createElement('div');
   track.className = 'swatches';
@@ -36,7 +38,9 @@ export function AmostrasCor(onSelect, onOpen) {
   trigger.setAttribute('aria-controls', 'color-sheet');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.addEventListener('click', onOpen);
-  element.append(track, trigger);
+  const current = document.createElement('p');
+  current.className = 'current-color';
+  element.append(current, track, trigger);
   let buttons = [];
   let extra;
 
@@ -45,6 +49,10 @@ export function AmostrasCor(onSelect, onOpen) {
     group.className = 'swatch-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', label);
+    const heading = document.createElement('p');
+    heading.className = 'swatch-heading';
+    heading.textContent = label;
+    group.append(heading);
     for (const [name, color] of options) {
       const swatch = createSwatch(name, color, onSelect);
       buttons.push(swatch);
@@ -54,6 +62,7 @@ export function AmostrasCor(onSelect, onOpen) {
   }
 
   function select(part, value) {
+    current.textContent = finishName(part,value);
     extra?.remove();
     extra = undefined;
     const visible = [...partPresets(part), ...studioColorsFor(part)];
@@ -71,10 +80,9 @@ export function AmostrasCor(onSelect, onOpen) {
     trigger,
     select,
     show(part, value) {
-      element.setAttribute('aria-labelledby', `tab-${part}`);
       trigger.setAttribute('aria-label', `Mais cores para ${palette[part].title.toLowerCase()}`);
       buttons = [];
-      track.replaceChildren(group('Acabamentos da peça', partPresets(part)));
+      track.replaceChildren(group('Acabamentos', partPresets(part)));
       const studio = studioColorsFor(part);
       if (studio.length) track.append(group('Cores Studio', studio));
       track.scrollLeft = 0;

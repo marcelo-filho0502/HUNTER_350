@@ -2,35 +2,60 @@ import * as T from '../../renderer/geometry.js';
 import { factoryFinishes } from '../../data/palette.js';
 import { drawWordmark } from '../shared/wordmark.js';
 
+// Longitudinal stations ordered from the saddle to the steering head.
+// Each station controls the crown, shoulder, flank and return into the tunnel.
+const stations = [
+  [-.203,.782,.782,0],[-.177,.740,.802,.049],[-.130,.716,.836,.083],
+  [-.064,.698,.867,.114],[.020,.692,.889,.144],[.105,.692,.904,.163],
+  [.185,.697,.906,.167],[.249,.704,.900,.157],[.300,.727,.881,.129],
+  [.339,.757,.852,.088],[.361,.791,.821,.047],[.365,.803,.809,.012],[.366,.806,.806,0]
+];
+
+const sectionCurves = [
+  // Height fraction, width fraction, longitudinal offset in metres.
+  [1,0,0],[.983,.39,.002],[.91,.73,.006],[.75,.95,.007],
+  [.53,1,.003],[.27,.942,-.004],[.09,.79,-.008],[.018,.61,-.010],[.31,0,-.006]
+].map(([h,w,dx], index) => new T.CatmullRomCurve3(stations.map(([x,bottom,top,width]) => {
+  const fullness = Math.min(1,width/.12);
+  const knee = .11 * Math.exp(-((x+.035)**2)/.010) * Math.exp(-((index-5.7)**2)/1.5);
+  return new T.Vector3(x+dx*fullness,bottom+(top-bottom)*h,width*w*(1-knee));
+})));
+
+function tankSurface(u,v) {
+  const side = v <= .5 ? 1 : -1;
+  const t = side === 1 ? v*2 : (1-v)*2;
+  const end = sectionCurves.length-1;
+  const i = Math.min(end-1,Math.floor(t*end));
+  const f = t*end-i;
+  const b = sectionCurves[i].at(u), c = sectionCurves[i+1].at(u);
+  const a = i === 0 ? [c[0],c[1],-c[2]] : sectionCurves[i-1].at(u);
+  const d = i+1 === end ? [b[0],b[1],-b[2]] : sectionCurves[i+2].at(u);
+  return b.map((value,j) => {
+    const result = value + .5*f*((c[j]-a[j]) + f*((2*a[j]-5*value+4*c[j]-d[j])
+      + f*(3*(value-c[j])+d[j]-a[j])));
+    return j === 2 ? result*side : result;
+  });
+}
+
+function addCap({mesh,bar,box}, {steel,enamel,machined}) {
+  const [x,y] = tankSurface(.52,0);
+  const profile = [[.035,-.009],[.035,-.001],[.033,.0015],[.029,.0015],
+    [.027,-.001],[.025,-.001]];
+  mesh(new T.BandedGeometry(profile.length-1,64,(band,u,v) => {
+    const [r,h] = T.interpolate(profile[band],profile[band+1],u);
+    const angle = v*2*Math.PI;
+    return [r*Math.cos(angle),h,r*Math.sin(angle)];
+  },1),steel,x,y,0);
+  bar([x,y-.005,0],[x,y+.0005,0],.028,enamel);
+  bar([x,y-.001,0],[x,y+.0035,0],.025,machined,.023);
+  box(x-.004,y+.0037,0,.013,.0008,.003,enamel);
+}
+
 export function addTank({ helpers, materials }) {
-  const { mesh, ball, box, bar, disc, decal } = helpers;
+  const { mesh, bar, disc, decal } = helpers;
   const { paint, enamel, steel } = materials;
-  // The tank swells at the front and draws inward toward the saddle.
-  // Right-side studio photograph, scaled by the 1370 mm axle separation.
-  // Depth remains an estimate from the three-quarter view.
-  const tankSections=[
-    [-.170,.763,.764,.006],[-.147,.700,.800,.050],[-.087,.689,.845,.092],
-    [-.020,.686,.878,.125],[.082,.685,.902,.150],[.160,.686,.910,.159],
-    [.237,.689,.904,.153],[.298,.704,.889,.119],[.337,.737,.850,.065],
-    [.350,.797,.799,.004]
-  ];
-  const crownPath=new T.CatmullRomCurve3(tankSections.map(([x,,top,width])=>new T.Vector3(x,top,width)));
-  const basePath=new T.CatmullRomCurve3(tankSections.map(([x,bottom])=>new T.Vector3(x,bottom,0)));
-  const tankSurface=(u,v)=>{
-    const [x,top,width]=crownPath.at(u);
-    const [,bottom]=basePath.at(u);
-    const angle=v*2*Math.PI;
-    const sine=Math.sin(angle), cosine=Math.cos(angle);
-    const height=.5+.5*Math.sign(cosine)*Math.abs(cosine)**.82;
-    const knee=.13*Math.exp(-((x-.045)*(x-.045))/.008)*Math.max(0,-cosine);
-    const shoulder=1-.11*cosine-.14*Math.max(0,-cosine)**2-knee;
-    return [x,bottom+(top-bottom)*height,width*shoulder*Math.sign(sine)*Math.abs(sine)**.78];
-  };
-  mesh(new T.SurfaceGeometry(64,64,tankSurface,-1),paint,0,0,0);
-  const [capX,capY]=tankSurface(.59,0);
-  ball(capX,capY+.001,0,.038,.006,.037,steel);
-  ball(capX,capY+.007,0,.031,.005,.023,enamel);
-  box(capX-.005,capY+.012,0,.018,.002,.003,steel);
+  mesh(new T.SurfaceGeometry(96,80,tankSurface,-1),paint,0,0,0);
+  addCap(helpers,materials);
   for(const side of [-1,1]){
     const mountZ=side*.101;
     bar([.243,.696,mountZ],[.309,.723,mountZ],.012,enamel);
@@ -41,10 +66,10 @@ export function addTank({ helpers, materials }) {
     ink.fillStyle='#d9dadd';
     ink.fillRect(0,0,w,h);
   });
-  mesh(new T.SurfaceGeometry(24,48,(u,v)=>{
-    const shoulder = .24 + .12*(1-Math.cos(v*2*Math.PI))*.5;
+  mesh(new T.SurfaceGeometry(64,80,(u,v)=>{
+    const shoulder = .28 + .055*(1-Math.cos(v*2*Math.PI))*.5;
     const [x,y,z] = tankSurface(u*shoulder,v);
-    return [x-.0004,y+(y-.82)*.006,z*1.009];
+    return [x-.00065,y+(y-.77)*.012,z*1.009];
   },-1),rearTankGraphic,0,0,0);
 
   function drawRebelLetters(ink,w,h,color) {
@@ -87,12 +112,12 @@ export function addTank({ helpers, materials }) {
   };
   for (const side of [-1,1]) {
     const badgeSurface=(u,v)=>{
-      const angle=side>0?.319-.115*v:.681+.115*v;
-      const point=tankSurface(side>0?.34+.48*u:.82-.48*u,angle);
+      const angle=side>0?.311-.123*v:.689+.123*v;
+      const point=tankSurface(side>0?.31+.45*u:.76-.45*u,angle);
       point[2]+=side*.0019;
       return point;
     };
-    const geometry = new T.SurfaceGeometry(25,12,badgeSurface);
+    const geometry = new T.SurfaceGeometry(40,24,badgeSurface);
     const offset = side>0 ? 0 : .5;
     for (let i=6; i<geometry.data.length; i+=8) geometry.data[i] = offset + geometry.data[i]*.5;
     mesh(geometry,logo,0,0,0);

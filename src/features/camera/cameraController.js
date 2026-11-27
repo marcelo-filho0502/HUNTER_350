@@ -6,7 +6,7 @@ export function createCameraController({ canvas, motion, options, render, onInte
   const pointers = new Map();
   const initial = {
     azimuth: studioAngle[0], elevation: studioAngle[1],
-    zoom: 1, height: .625, x: 0, fov: defaultFov
+    zoom: 1, height: .625, x: 0, z: 0, eyeFloor: -10, cockpit: 0, hold: 0, frameWidth: 4.53, fov: defaultFov
   };
   const camera = { ...initial };
   const target = { ...camera };
@@ -22,21 +22,17 @@ export function createCameraController({ canvas, motion, options, render, onInte
   let slowingSince = -Infinity;
   let speed = orbitConfig.baseSpeed;
   let slowingFrom = speed;
-  let angleActive = false;
+  let autoOrbit = true;
   let focusTransition;
   function update(now) {
     const elapsed = Math.min(50, now - previous);
     previous = now;
-    if (motion.matches || pointers.size || focusTransition) {
+    if (motion.matches || pointers.size || focusTransition || target.hold) {
       speed = 0;
-    } else if (now<waitUntil) {
+    } else if (!autoOrbit || now<waitUntil) {
       speed = slowingFrom*(1-smoothstep((now-slowingSince)/orbitConfig.decelerationDuration));
     } else {
       speed = orbitConfig.baseSpeed*smoothstep((now-waitUntil)/orbitConfig.accelerationDuration);
-      if (angleActive && speed>.000001) {
-        angleActive=false;
-        onOrbit();
-      }
     }
     target.azimuth += speed*elapsed;
     if (focusTransition) {
@@ -82,9 +78,14 @@ export function createCameraController({ canvas, motion, options, render, onInte
       target.azimuth = camera.azimuth;
       target.elevation = camera.elevation;
     }
-    angleActive = false;
     onOrbit();
     target.azimuth -= dx * .009;
+    if (target.cockpit) {
+      target.eyeFloor = 1.18;
+      target.elevation = clamp(target.elevation+dy*.009,.32,.95);
+      render();
+      return;
+    }
     target.elevation = clamp(target.elevation + dy * .009,
       Math.min(-.26,target.elevation), Math.max(.26,target.elevation));
     render();
@@ -92,7 +93,7 @@ export function createCameraController({ canvas, motion, options, render, onInte
   function zoom(factor) {
     interact();
     if (focusTransition) focusTransition.keys = focusTransition.keys.filter(key => key !== 'zoom');
-    target.zoom = clamp(target.zoom * factor, .65, 1.55);
+    target.zoom = clamp(target.zoom * factor, .55, target.cockpit ? 1.25 : 3.6);
     render();
   }
   canvas.addEventListener('pointerdown', event => {
@@ -129,31 +130,31 @@ export function createCameraController({ canvas, motion, options, render, onInte
     event.preventDefault();
     interact();
   }, options);
+  function transition(view) {
+    interact(600, true);
+    const turn = Math.PI * 2;
+    const nearest = view.azimuth + Math.round((camera.azimuth-view.azimuth)/turn)*turn;
+    Object.assign(target, view, {azimuth:nearest});
+    focusTransition = {from:{...camera}, start:performance.now(), keys:Object.keys(view)};
+    render();
+  }
+
   return {
     camera, update, interact,
-    focusPart(part) {
-      interact(600,true);
-      const view = { ...partViews[part] };
-      angleActive=false;
-      if ('azimuth' in view) {
-        const turn = Math.PI * 2;
-        // Take the shortest path to the lateral view on the visible side.
-        const leftSide = Math.cos(camera.azimuth) < 0;
-        const lateral = Object.hasOwn(defaultModels,part) ? view.azimuth : leftSide ? Math.PI - view.azimuth : view.azimuth;
-        view.azimuth = lateral + Math.round((camera.azimuth - lateral) / turn) * turn;
-        onOrbit();
-      }
-      focusTransition = { from: { ...camera }, start: performance.now(), keys: Object.keys(view) };
-      Object.assign(target, view);
-      render();
+    focusPart(part, override) {
+      const view = { ...partViews[part], ...override };
+      if ('azimuth' in view && !Object.hasOwn(defaultModels,part) && Math.cos(camera.azimuth)<0)
+        view.azimuth = Math.PI-view.azimuth;
+      onOrbit();
+      transition({ ...initial, azimuth:camera.azimuth,elevation:camera.elevation,fov:target.fov,...view });
     },
-    setView(azimuth, elevation) {
-      interact(600,true);
-      angleActive=true;
-      const turn = Math.PI * 2;
-      const nearest = azimuth + Math.round((camera.azimuth - azimuth) / turn) * turn;
-      Object.assign(target, { ...initial, fov: target.fov, azimuth: nearest, elevation });
-      focusTransition = { from:{...camera}, start:performance.now(), keys:Object.keys(target) };
+    setView(azimuth,elevation) {
+      transition({ ...initial, fov:target.fov, ...(typeof azimuth === 'number' ? {azimuth,elevation} : azimuth) });
+    },
+    setAutoOrbit(enabled) {
+      if (enabled === autoOrbit) return;
+      interact(0,enabled);
+      autoOrbit = enabled;
       render();
     },
     setFov(fov) {
@@ -163,14 +164,6 @@ export function createCameraController({ canvas, motion, options, render, onInte
       render();
     },
     zoom,
-    reset() {
-      interact(600,true);
-      angleActive = true;
-      const turn = 2*Math.PI;
-      const nearest=initial.azimuth+Math.round((camera.azimuth-initial.azimuth)/turn)*turn;
-      Object.assign(target, initial, {azimuth:nearest});
-      focusTransition = {from:{...camera}, start:performance.now(), keys:Object.keys(target)};
-      render();
-    }
+    reset() { transition(initial); }
   };
 }

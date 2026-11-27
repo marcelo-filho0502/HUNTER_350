@@ -1,26 +1,20 @@
 import { unit } from '../renderer/geometry.js';
+import { headlightProfiles } from '../data/headlightProfiles.js';
 
-const direction = unit([1, -.61, 0]);
+export const maxEmitters = 4;
 
-// Linear RGB approximations of warm halogen, neutral white and cool white.
-const warm = [1, .68, .40];
-const neutral = [1, .88, .76];
-const cool = [.82, .90, 1];
-
-// Tint, intensity, range in metres, horizontal and vertical spread.
-const profiles = {
-  original: [warm, 1.05, 3.5, .38, .22],
-  modernLed: [cool, 1.20, 4.1, .44, .18],
-  angelEyes: [neutral, 1.02, 3.8, .31, .18],
-  dualProjector: [cool, 1.22, 4.1, .43, .19],
-  scrambler: [warm, .86, 3.3, .38, .22],
-  classicChrome: [warm, 1.09, 3.6, .40, .23],
-  horizontalLed: [cool, 1.17, 4, .49, .15],
-  bates: [warm, .77, 3, .30, .21],
-  oval: [neutral, 1.10, 3.9, .50, .19]
-};
-
-export function headlightBeam(id, origin) {
-  const [color, power, range, horizontal, vertical] = profiles[id];
-  return { origin, direction, color, power, range, horizontal, vertical };
+export function headlightBeam(id, origin, sources) {
+  const profile = headlightProfiles[id];
+  const {pitch, weights, splay=0} = profile;
+  const direction = unit([1,-pitch,0]);
+  const emitters = sources.map((source,i)=>({
+    origin:source, weight:weights[i], yaw:Math.sign(source[2]-origin[2])*splay
+  }));
+  const positions = new Float32Array(maxEmitters*4);
+  const yaw = new Float32Array(maxEmitters);
+  emitters.forEach((source,i)=>{
+    positions.set([...source.origin,source.weight],i*4);
+    yaw[i]=source.yaw;
+  });
+  return { ...profile, origin, direction, emitters, positions, yaw };
 }

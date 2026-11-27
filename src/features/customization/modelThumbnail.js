@@ -22,9 +22,11 @@ export function modelThumbnail(group, transform, direction) {
         minY=Math.min(y,minY); maxY=Math.max(y,maxY);
         return [x,y,dot(p,front)];
       });
-      const shade=.61+.39*Math.max(0,dot(normal,light));
+      const incidence = Math.max(0,dot(normal,light));
+      const shade = .60+.40*incidence;
+      const fillLight = 46+27*incidence;
       const mat=part.mat, rgb=mat.color.value;
-      const fill=[rgb>>16,(rgb>>8)&255,rgb&255].map(c=>Math.min(255,Math.round(c*shade+19+22*(mat.mirror??0))));
+      const fill=[rgb>>16,(rgb>>8)&255,rgb&255].map(c=>Math.min(255,Math.round(c*shade+fillLight+22*(mat.mirror??0))));
       triangles.push({points, fill:`rgba(${fill.join(',')},${mat.opacity??1})`, depth:points.reduce((sum,p)=>sum+p[2],0)});
     }
   }

@@ -1,3 +1,5 @@
+import { environmentShader } from './environmentShader.js';
+
 const precision = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -11,17 +13,19 @@ attribute vec3 position, normal;
 attribute vec2 uv;
 uniform vec3 eye, right, up, forward;
 uniform vec2 lens;
-uniform vec3 lampPosition, lampDirection;
-uniform float mode, clock, pixelRatio;
+uniform vec3 lampPosition, lampDirection, lightSource;
+uniform float mode, clock, pixelRatio, focusStrength;
+uniform vec2 focusRange;
 varying vec3 n, p;
 varying vec2 tex;
+varying float dustDefocus;
 void main(){
   vec3 point=position;
-  if(mode>5.5){
-    point=lampPosition+lampDirection*1.32
-      +right*position.x*2.65+up*position.y*1.85+forward*position.z*2.25;
+  if(mode>5.5 && mode<6.5){
+    point=lampPosition+vec3(1.95,-.30,0.)
+      +right*position.x*3.35+up*position.y*2.20+forward*position.z*2.85;
   } else if(mode>2.5 && mode<3.5){
-    point=vec3(.21,1.19,0.)+right*position.x*1.45+up*position.y*1.45+forward*position.z;
+    point=mix(vec3(0.,.58,0.),lightSource,.52)+right*position.x*1.45+up*position.y*1.45+forward*position.z;
   } else if(mode>3.5 && mode<4.5){
     vec3 phase=normal*6.283185;
     vec3 rate=vec3(.22,.15,.18)+tex.xyx*.18;
@@ -30,7 +34,8 @@ void main(){
   vec3 delta=point-eye;
   float z=dot(delta, forward);
   gl_Position=vec4(dot(delta,right)*lens.x,dot(delta,up)*lens.y,1.002*z-.10,z);
-  gl_PointSize=clamp(pixelRatio*(1.16+uv.x*.98)/max(.86,z*.53),1.,2.4*pixelRatio);
+  dustDefocus=focusStrength*smoothstep(.2,3.8,z-focusRange.y);
+  gl_PointSize=clamp(pixelRatio*(1.16+uv.x*.98)/max(.86,z*.53),1.,2.4*pixelRatio)+2.4*pixelRatio*dustDefocus;
   n=normal; p=point; tex=uv;
 }`;
 const fragment = `
@@ -39,31 +44,56 @@ uniform vec3 color, eye;
 uniform float gloss, metal, mode, pattern, clearcoat, opacity, mirror, emissive;
 uniform float opticalTint, opticalPrisms, cinematic, contactDepth;
 uniform vec3 detail, lightSource;
-uniform sampler2D painted, studio;
+uniform sampler2D painted, studio, previousStudio;
+uniform vec3 sceneTint, sceneFill, sceneSky;
+uniform float sceneLight,sceneAmbient,sceneExposure,sceneShadow,sceneVolume,sceneFog;
+uniform float reflectionMix, sceneDissolve, qualityDetail, sceneDust, sceneHeadAir;
 uniform vec3 lampPosition, lampDirection, lampColor, lampShape;
-uniform float lampLevel, lampResponse;
+uniform float lampLevel, lampResponse, lampPower;
+uniform vec4 lampEmitters[4], lampYaw, lampPattern;
+uniform vec2 lampMix;
+uniform vec4 sceneBounds, architectureWindow, workLight, sceneryContacts[4];
+uniform float scenePass, depthLimit;
+uniform float architectureAmbient;
 
-// Elliptical spotlight shared by surfaces, floor, dust and scattering.
+bool outsideRoom(vec3 point){
+  return point.x<sceneBounds.x || point.x>sceneBounds.y || point.z<sceneBounds.z || point.z>sceneBounds.w;
+}
+
+// The same optical field feeds every receiving surface and medium.
 float lampField(vec3 point){
-  vec3 ray=point-lampPosition;
-  float axial=dot(ray,lampDirection);
-  if(axial<=0. || axial>=lampShape.x) return 0.;
+  float energy=0.;
   vec3 vertical=vec3(-lampDirection.y,lampDirection.x,0.);
-  vec2 width=vec2(.031)+axial*lampShape.yz;
-  vec2 offset=vec2(ray.z,dot(ray,vertical))/width;
-  float radius=dot(offset,offset);
-  float edge=exp(-1.65*radius)*(1.-smoothstep(.70,1.18,radius));
-  return edge*(1.-smoothstep(lampShape.x*.68,lampShape.x,axial))/(1.+.38*axial*axial);
+  for(int i=0;i<4;i++){
+    vec4 source=lampEmitters[i];
+    if(source.w<=0.) break;
+    vec3 ray=point-source.xyz;
+    float axial=dot(ray,lampDirection);
+    if(axial<=0. || axial>=lampShape.x) continue;
+    vec2 widths=vec2(.023,.018)+axial*lampShape.yz;
+    vec2 offset=vec2(ray.z-axial*lampYaw[i],dot(ray,vertical))/widths;
+    float radius=dot(offset,offset);
+    float edge=exp(-lampPattern.z*radius)*(1.-smoothstep(1.-lampPattern.y,1.22,radius));
+    float cutoff=1.-smoothstep(lampPattern.x,lampPattern.x+lampPattern.y*.66+.055,offset.y);
+    float fade=1.-smoothstep(lampShape.x*.59,lampShape.x,axial);
+    float grille=1.-lampPattern.w*.27*(1.-smoothstep(.045,.29,axial))
+      *pow(.5+.5*cos(ray.y*230.),6.);
+    energy+=source.w*edge*cutoff*fade*grille/(1.+.22*axial*axial);
+  }
+  return energy*lampPower*lampLevel;
 }
 vec3 environment(vec3 direction){
   vec2 uv=vec2(atan(direction.z,direction.x)/6.283185+.5,asin(clamp(direction.y,-1.,1.))/3.141593+.5);
-  return texture2D(studio,uv).rgb*4.;
+  vec3 current=texture2D(studio,uv).rgb;
+  if(reflectionMix<.999) current=mix(texture2D(previousStudio,uv).rgb,current,reflectionMix);
+  return current*4.;
 }
 vec3 aces(vec3 linear){
   return clamp((linear*(2.51*linear+.03))/(linear*(2.43*linear+.59)+.14),0.,1.);
 }
 varying vec3 n,p;
 varying vec2 tex;
+varying float dustDefocus;
 float grain(vec2 q){
   return sin(q.x)*sin(q.y+sin(q.x*.63))*cos(q.y*.71);
 }
@@ -101,26 +131,30 @@ float beamDensity(vec3 q){
   float vertical=smoothstep(.39,.85,q.y)*(1.-smoothstep(lightSource.y-.035,lightSource.y+.13,q.y));
   return vertical*(.32+.68*h)*exp(-r*r*1.54)*(1.-smoothstep(1.35,1.80,r));
 }
+${environmentShader}
 void main(){
-  if(mode>5.5){
-    if(p.y<-.013) discard;
-    float density=lampField(p)*smoothstep(0.,.15,dot(p-lampPosition,lampDirection));
-    vec3 halo=(p-lampPosition-vec3(.018,0.,0.))/vec3(.16,.115,.115);
-    float bloom=.68*exp(-2.4*dot(halo,halo))*smoothstep(-.025,.035,p.x-lampPosition.x);
-    float alpha=(density*mix(.018,.064,cinematic)+bloom*.13)*lampLevel;
-    if(alpha<.002) discard;
-    gl_FragColor=vec4(pow(lampColor,vec3(.45)),min(.25,alpha));
+  if(mode>6.5){
+    if(sceneDissolve!=1.){
+      float threshold=fract(dot(mod(floor(gl_FragCoord.xy),16.),vec2(.75487766,.56984029)));
+      if(sceneDissolve>=0. ? threshold>sceneDissolve : threshold<=-sceneDissolve) discard;
+    }
+    if(scenePass>1.5) {
+      if(isSceneryFloor(normalize(n))>.5 && eye.y<-.015) discard;
+      gl_FragColor=vec4(1.);
+      return;
+    }
+    float depth=scenePass>.5 ? min(1.,1./(gl_FragCoord.w*depthLimit)) : 1.;
+    gl_FragColor=vec4(shadeScenery(),depth);
     return;
   }
-  if(mode>4.5){
-    float energy=lampLevel*lampField(p);
-    vec3 incident=lampPosition-p;
-    float incidence=normalize(incident).y;
-    float irradiance=energy*incidence;
-    if(irradiance<.001) discard;
-    vec3 specular=reflect(-normalize(incident),vec3(0.,1.,0.));
-    float sheen=pow(max(0.,dot(specular,normalize(eye-p))),19.);
-    gl_FragColor=vec4(pow(lampColor,vec3(.45))*.51,min(.55,irradiance*(3.25+.32*sheen)));
+  if(mode>5.5){
+    if(p.y<-.013 || outsideRoom(p)) discard;
+    float density=lampField(p)*smoothstep(.02,.14,dot(p-lampPosition,lampDirection));
+    vec3 halo=(p-lampPosition-vec3(.018,0.,0.))/vec3(.16,.115,.115);
+    float bloom=.68*exp(-2.4*dot(halo,halo))*smoothstep(-.025,.035,p.x-lampPosition.x);
+    float alpha=density*lampMix.x*sceneHeadAir+bloom*.095*lampLevel;
+    if(alpha<.002) discard;
+    gl_FragColor=vec4(pow(lampColor,vec3(.45)),min(.25,alpha));
     return;
   }
   if(mode>2.5){
@@ -128,28 +162,21 @@ void main(){
     vec3 glow=(p-lightSource)/vec3(.27,.15,.27);
     float halo=.29*exp(-2.1*dot(glow,glow));
     if(mode>3.5){
+      if(outsideRoom(p)) discard;
       float r=length(gl_PointCoord-.5)*2.;
       float distanceFade=1./(1.+.15*dot(eye-p,eye-p));
-      float gold=smoothstep(.035,.88,density);
-      float headlit=lampLevel>0. ? lampField(p)*lampLevel*1.9 : 0.;
+      vec3 windowOffset=p-architectureWindow.xyz;
+      float windowDust=architectureWindow.w*.52*exp(-dot(windowOffset,windowOffset)*.20);
+      float gold=sceneDust*(.12+.88*smoothstep(.035,.88,density)+windowDust);
+      float headlit=lampLevel>0. ? lampField(p)*3.2*sceneDust : 0.;
       float illumination=gold+headlit;
       if(illumination<.014) discard;
       vec3 tint=mix(vec3(1.,.87,.65),pow(lampColor,vec3(.45)),headlit/max(.01,illumination));
-      gl_FragColor=vec4(tint,(1.-smoothstep(.12,1.,r))*min(1.,illumination)*distanceFade*(.37+.46*tex.y));
+      gl_FragColor=vec4(tint,(1.-smoothstep(.12,1.,r))*min(1.,illumination)*distanceFade*(.37+.46*tex.y)*mix(1.,.32,dustDefocus));
     } else {
       if(density+halo<.012) discard;
-      gl_FragColor=vec4(.82,.58,.31,(density+halo)*.047);
+      gl_FragColor=vec4(sceneTint,(density+halo)*.047*sceneVolume);
     }
-    return;
-  }
-  if(mode>1.5){
-    float r=length((tex-.5)*2.);
-    vec2 tire=vec2((abs(p.x)-.685)/.165,p.z/.088);
-    float contact=.23*exp(-dot(tire,tire)*1.8);
-    float floorFade=(1.-smoothstep(.35,1.,r))*.13;
-    vec3 floorLight=mix(vec3(.04,.042,.047),vec3(.21,.15,.091),cinematic);
-    float shadow=contact+mix(.42,.50,cinematic)*exp(-r*r*4.)*(1.-smoothstep(.72,1.,r));
-    gl_FragColor=vec4(floorLight*floorFade,shadow+floorFade);
     return;
   }
   if(mode>.5){
@@ -194,16 +221,15 @@ void main(){
     }
 #endif
   }
-  vec3 fixedKey=normalize(vec3(.28,.91,.30));
   vec3 toSource=lightSource-p;
-  vec3 key=normalize(mix(fixedKey,normalize(toSource),cinematic));
+  vec3 key=normalize(toSource);
   vec3 rim=normalize(vec3(-.60,.48,-.63));
-  vec3 warm=mix(vec3(1.,.99,.97),vec3(1.,.73,.48),cinematic);
-  float attenuation=mix(1.,1./(.69+.31*dot(toSource,toSource)),cinematic);
-  float keyIntensity=mix(.83,1.76,cinematic)*attenuation;
+  vec3 warm=sceneTint;
+  float attenuation=1./(.83+.12*dot(toSource,toSource));
+  float keyIntensity=sceneLight*attenuation;
   vec3 base=pow(color,vec3(2.2))*(1.+grainValue*detail.y);
   vec3 fill=normalize(vec3(-.38,.32,.88));
-  vec3 diffuse=vec3(mix(.25,.14,cinematic)+.34*max(0.,dot(N,fill))+.18*max(0.,dot(N,-fill)));
+  vec3 diffuse=vec3(sceneAmbient)+sceneFill*(.34*max(0.,dot(N,fill))+.18*max(0.,dot(N,-fill)));
   diffuse+=warm*keyIntensity*smoothstep(-.16,1.,dot(N,key));
   float inner=exp(-abs(p.z)*6.)*exp(-abs(p.x)*2.8)*(1.-smoothstep(.30,.76,p.y));
   float barrelX=(p.x-.09)*7.;
@@ -238,7 +264,7 @@ void main(){
   }
   if(mirror>0.) surface=mix(surface,environment(reflect(-V,coatNormal))*.80+.045,mirror);
   if(lampLevel>0.){
-    float hit=lampField(p)*lampLevel;
+    float hit=p.x>lampPosition.x-.08 ? lampField(p) : 0.;
     if(hit>0.){
       vec3 L=normalize(lampPosition-p), H=normalize(L+V);
       float incidence=max(0.,dot(N,L));
@@ -246,10 +272,11 @@ void main(){
       surface+=lampColor*hit*incidence*(base*(1.-metal)*2.8+specular*glint*1.9);
     }
     float optical=lampResponse*lampLevel*(.24+.76*max(0.,dot(N,V)));
-    surface+=lampColor*optical*mix(vec3(.51),base,.36);
+    float spill=exp(-38.*dot(p-lampPosition,p-lampPosition))*.032;
+    surface+=lampColor*(optical*mix(vec3(.46),base,.42)+spill*lampLevel);
   }
   surface+=base*emissive;
-  gl_FragColor=vec4(pow(aces(surface*.85),vec3(1./2.2)),1.);
+  gl_FragColor=vec4(pow(aces(surface*sceneExposure),vec3(1./2.2)),1.);
 }`;
 
 

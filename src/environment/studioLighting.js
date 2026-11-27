@@ -1,31 +1,20 @@
 export const studioSource=[.16,1.53,.12];
 
-export const studioModes = {
-  cinematic: 'Estúdio cinematográfico',
-  neutral: 'Estúdio neutro'
-};
-
-// RGBA8 stores linear environment radiance divided by four.
-export function studioMap(gl, cinematic) {
-  const width=256, height=128;
-  const data=new Uint8Array(width*height*4);
-  const warmth=cinematic ? [1,.72,.43] : [1,.98,.94];
-  for(let y=0;y<height;y++){
-    const elevation=(y/(height-1)-.5)*Math.PI;
-    for(let x=0;x<width;x++){
-      const azimuth=(x/(width-1)-.5)*Math.PI*2;
-      const upper=(cinematic?3.35:2.2)*Math.exp(-(((elevation-1.02)/.29)**4))
-        *Math.exp(-(((azimuth-.80)/1.27)**4));
-      const strip=1.45*Math.exp(-(((elevation-.36)/.18)**2))
-        *Math.exp(-(((azimuth+1.42)/.74)**2));
-      const fill=.96*Math.exp(-(((elevation-.34)/.57)**2))*Math.exp(-(((azimuth-1.70)/.80)**2));
-      const index=(y*width+x)*4;
-      for(let channel=0;channel<3;channel++){
-        const radiance=(cinematic?.075:.12)+upper*warmth[channel]+fill+strip*[.68,.82,1][channel];
-        data[index+channel]=Math.round(Math.min(4,radiance)*255/4);
-      }
-      data[index+3]=255;
-    }
+export function sceneEnvironmentMap(gl, profile) {
+  const width=128, height=64;
+  const data = new Uint8Array(width*height*4);
+  for (let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const elevation=(y/(height-1)-.5)*Math.PI, azimuth=(x/width-.5)*Math.PI*2;
+    const rgb=profile.sky.map((value,i)=> value*(.25+.75*Math.max(0,Math.sin(elevation)))+.045*profile.fill[i]);
+    profile.lobes.forEach(([a,e,sx,sy,power],index)=>{
+      const wrapped = Math.atan2(Math.sin(azimuth-a),Math.cos(azimuth-a));
+      const strength=power*Math.exp(-((wrapped/sx)**2)-(((elevation-e)/sy)**2));
+      const tint=index ? profile.fill : profile.tint;
+      tint.forEach((v,i)=>{rgb[i]+=v*strength;});
+    });
+    const offset=(y*width+x)*4;
+    rgb.forEach((c,i)=>{data[offset+i]=Math.round(Math.min(4,c)*255/4);});
+    data[offset+3]=255;
   }
   const texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE1);

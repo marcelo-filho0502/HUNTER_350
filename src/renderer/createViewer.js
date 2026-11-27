@@ -1,6 +1,9 @@
+import { cameraViews, plateView } from '../features/camera/cameraPresets.js';
 import { headlightBeam } from '../environment/headlightBeam.js';
 import { createHeadlightController } from '../features/lighting/headlightController.js';
-import { studioMap, studioModes } from '../environment/studioLighting.js';
+import { createEnvironmentManager } from '../environment/environmentManager.js';
+import { environmentCatalog, focusModes, graphicQuality } from '../data/environmentCatalog.js';
+import { readViewPreferences, saveViewPreferences } from '../features/customization/viewPreferences.js';
 import { atmosphereGeometry } from '../environment/atmosphere.js';
 import { defaultModels, validModel } from '../data/modelParts.js';
 import { modelThumbnail } from '../features/customization/modelThumbnail.js';
@@ -14,13 +17,13 @@ import { createSceneRenderer } from './sceneRenderer.js';
 const channels = value => [value >> 16, (value >> 8) & 255, value & 255];
 const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-export async function createViewer(canvas, { finishes: colors, models = defaultModels, signal, onProgress, onInteract, onOrbit }) {
+export async function createViewer(canvas, { finishes: colors, models = defaultModels, signal, onProgress, onInteract, onOrbit, onPerspective = () => {}, onEnvironmentRecovery = () => {} }) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true });
   if (!gl) throw new Error('WebGL indisponível');
   const { program, resources, environments, compile, dispose: disposeResources } = createWebGLResources(gl);
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
-  let observer;
+  let observer, disposeScene;
   let frame = 0;
 
   function dispose() {
@@ -28,6 +31,7 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
     listeners.abort();
     observer?.disconnect();
     cancelAnimationFrame(frame);
+    disposeScene?.();
     disposeResources();
   }
 
@@ -37,8 +41,6 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
     await nextPaint();
     signal.throwIfAborted();
     compile();
-    environments.set('cinematic',studioMap(gl,true));
-    gl.uniform1i(gl.getUniformLocation(program, 'studio'), 1);
     onProgress(34);
     await nextPaint();
     signal.throwIfAborted();
@@ -48,69 +50,69 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
     await nextPaint();
     signal.throwIfAborted();
 
-    return mountScene();
+    return await mountScene();
 
-    function mountScene() {
+    async function mountScene() {
       const { upload, batch, release } = createMeshBuffers(gl, resources);
       const drawScene = createSceneRenderer(gl, program, canvas, channels);
-      const base = batch(bike.children);
-      const buffers = new Map();
+      disposeScene = drawScene.dispose;
+      const base = batch(bike.children,true);
+      const selected = {};
       const active = {};
-      let opaque, overlays, transparent, lamp;
+      let opaque, overlays, transparent, lamp, bikeBounds, windowDust;
       const headlight = createHeadlightController();
-      let lampBatch;
-      let lampModel;
       function choose(part,id) {
-        const key = part+'/'+id;
+        if (selected[part] === id) return;
         if (part === 'headlight') {
-          if (lampModel === id) return;
           const model = buildModel.headlight(id);
-          const next = batch(model.children);
-          if (lampBatch) release(lampBatch);
-          lampBatch = next;
-          lampModel = id;
-          lamp = headlightBeam(id, model.lightOrigin);
-          active[part] = next;
+          swap(part, batch(model.children,true));
+          lamp = headlightBeam(id, model.lightOrigin, model.lightEmitters);
         } else {
-          if (!buffers.has(key)) buffers.set(key,batch(buildModel[part](id).children));
-          active[part] = buffers.get(key);
+          swap(part, batch(buildModel[part](id).children,true));
         }
+        selected[part] = id;
         const groups = [base,...Object.values(active)];
+        bikeBounds = groups.reduce((result,group)=>result.map((value,i)=>
+          i<3 ? Math.min(value,group.bounds[i]) : Math.max(value,group.bounds[i])),base.bounds);
         opaque = groups.flatMap(group=>group.solids);
         overlays = groups.flatMap(group=>group.decals);
         transparent = groups.flatMap(group=>group.translucent);
       }
+      function swap(part, next) {
+        if (active[part]) release(active[part]);
+        active[part] = next;
+      }
       for(const [part,id] of Object.entries(defaultModels))
         choose(part,validModel(part,models[part]) ? models[part] : id);
-      const shadow = upload(new Float32Array(
-        [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]].flatMap(([u,v]) =>
-          [(u-.5)*2.8,-.015,(v-.5)*1.2,0,1,0,u,v])
-      ), null, 2);
-
-      const atmosphere=atmosphereGeometry();
-      const beam=upload(atmosphere.slices,null,3);
-      const dust=upload(atmosphere.dust,null,4);
-      const lampAir = { ...beam, mode: 6 };
-      const lampFloor = upload(new Float32Array(
-        [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]].flatMap(([u,v]) =>
-          [.60 + u*4.5, -.014, (v-.5)*5, 0,1,0,u,v])
-      ), null, 5);
-      const sceneStart=performance.now();
-      let studio='cinematic';
-
-      function bindStudio(mode) {
-        if(!Object.hasOwn(studioModes,mode) || studio===mode) return;
-        studio=mode;
-        if(!environments.has(mode)) environments.set(mode,studioMap(gl,mode==='cinematic'));
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D,environments.get(mode));
-        gl.activeTexture(gl.TEXTURE0);
-        render();
+      const atmosphere = atmosphereGeometry();
+      const beam = upload(atmosphere.slices,null,3);
+      const dust = upload(atmosphere.dust,null,4);
+      const lampAir = { ...beam, mode:6 };
+      const sceneStart = performance.now();
+      const preferences = readViewPreferences();
+      const environment = createEnvironmentManager({gl,textures:environments,batch,release,signal});
+      try {
+        await environment.select(preferences.environment,true);
+      } catch (error) {
+        if (preferences.environment === 'cinematic') throw error;
+        console.error('Falha ao abrir o ambiente salvo. Usando cinematic.', error);
+        await environment.select('cinematic',true);
+        onEnvironmentRecovery(environmentCatalog[preferences.environment].name);
       }
+      signal.throwIfAborted();
+      canvas.dataset.activeEnvironment = environment.active;
 
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
-      const { camera, update, interact, focusPart, setView, setFov, zoom, reset } =
-        createCameraController({ canvas, motion, options, render, onInteract, onOrbit });
+      let perspective = 'studio';
+      const { camera, update, interact, focusPart, setView, setFov, zoom, reset, setAutoOrbit } =
+        createCameraController({ canvas, motion, options, render, onInteract, onOrbit: () => { perspective = ''; onOrbit(); } });
+      function setPerspective(id, fov) {
+        if (!Object.hasOwn(cameraViews,id)) return;
+        perspective = id;
+        const view = id === 'plate' ? plateView(selected.plate) : cameraViews[id][1];
+        setView(Number.isFinite(fov) ? {...view,fov} : view);
+        onPerspective(id);
+      }
       const transitions = new Map();
       function applyColor(mat, value) {
         mat.color.set(value);
@@ -140,8 +142,11 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           applyColor(mat, value);
           if (progress === 1) transitions.delete(mat);
         }
-        drawScene({ camera, studio, shadow, opaque, overlays, transparent, beam, dust, sceneStart,
-          now, reducedMotion: motion.matches, lamp, lampFloor, lampAir, lampLevel: headlight.at(now) });
+        const backdrop = environment.at(now,motion.matches);
+        if (!windowDust && backdrop.target.profile.aperture)
+          windowDust = upload(atmosphere.windowDust,null,4);
+        drawScene({ camera, bikeBounds, focus:focusModes[preferences.focus].strength, windowDust, environment:backdrop, quality:graphicQuality[preferences.quality], opaque, overlays, transparent, beam, dust, sceneStart,
+          now, reducedMotion: motion.matches, lamp, lampAir, lampLevel: headlight.at(now) });
         if (!motion.matches || moving || transitions.size || headlight.transitioning(now)) render();
       }
 
@@ -152,7 +157,28 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
       draw(performance.now());
       return {
         dispose,
-        setStudio: bindStudio,
+        get viewPreferences() { return {...preferences, environment:environment.active}; },
+        async setStudio(id) {
+          if (!await environment.select(id,motion.matches)) return false;
+          preferences.environment = environment.active;
+          saveViewPreferences(preferences);
+          canvas.dataset.activeEnvironment = environment.active;
+          onEnvironmentRecovery('');
+          render();
+          return true;
+        },
+        setFocus(id) {
+          if (!Object.hasOwn(focusModes,id)) return;
+          preferences.focus=id;
+          saveViewPreferences(preferences);
+          render();
+        },
+        setQuality(id) {
+          if (!Object.hasOwn(graphicQuality,id)) return;
+          preferences.quality=id;
+          saveViewPreferences(preferences);
+          render();
+        },
         setHeadlight(enabled) {
           headlight.set(Boolean(enabled), performance.now());
           render();
@@ -161,13 +187,24 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           if (!validModel(part,id)) return;
           interact(0,true);
           choose(part,id);
+          if (part === 'plate' && perspective === 'plate') setPerspective('plate');
           render();
         },
         modelThumbnail(part,id) {
-          const directions = {tailLight:[-.9,.20,.42],headlight:[.90,.22,.32],mirrors:[-.55,.27,.72]};
-          return modelThumbnail(buildModel[part](id),transform,directions[part]);
+          const directions = {tailLight:[-.9,.20,.42],headlight:[.90,.22,.32],mirrors:[-.55,.27,.72],
+            wheels:[.23,.13,.95],tires:[.75,.30,.66],plate:[-.90,.18,id==='sideLeft'?-.41:.41]};
+          return modelThumbnail(buildModel[part](id,true),transform,directions[part]);
         },
-        focusPart, setView, setFov, zoom, reset,
+        focusPart(part) {
+          if (part === 'headlight' && perspective === 'lightTest') return;
+          if (part === 'plate') {
+            setPerspective('plate');
+            return;
+          }
+          focusPart(part);
+        },
+        setPerspective, setAutoOrbit, setView, setFov, zoom,
+        reset() { perspective = 'studio'; reset(); },
         color(part, value) {
           interact();
           const mat = finishes[part];

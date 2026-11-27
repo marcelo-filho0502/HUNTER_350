@@ -18,11 +18,19 @@ export function createMeshBuffers(gl, resources) {
     return item;
   }
 
-  function batch(parts) {
+  function batch(parts, measure = false) {
+    const bounds = measure ? [Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity] : undefined;
     const materials = new Map();
     const decals = [], translucent = [];
     for (const part of parts) {
       const data = transform(part);
+      if (bounds) {
+        for (let i=0;i<data.length;i+=8)
+          for (let axis=0;axis<3;axis++) {
+            bounds[axis]=Math.min(bounds[axis],data[i+axis]);
+            bounds[axis+3]=Math.max(bounds[axis+3],data[i+axis]);
+          }
+      }
       if (part.mat.map) {
         decals.push(upload(data,part.mat,1));
         continue;
@@ -46,7 +54,7 @@ export function createMeshBuffers(gl, resources) {
       }
       return upload(data,mat);
     });
-    return {solids, decals, translucent};
+    return {solids, decals, translucent, bounds};
   }
   function release({ solids, decals, translucent }) {
     for (const { buffer } of [...solids, ...decals, ...translucent]) {

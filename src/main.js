@@ -1,20 +1,18 @@
 import './ui/styles/style.css';
 import { Palco3D } from './ui/components/Palco3D.js';
 import { PainelEdicao } from './ui/components/PainelEdicao.js';
+import { GaragemLayout } from './ui/components/GaragemLayout.js';
 import { createCustomizationController } from './features/customization/customizationController.js';
 
-import { Especificacoes } from './ui/components/Especificacoes.js';
-import { Legislacao } from './ui/components/Legislacao.js';
-
-document.querySelector('.top').append(Especificacoes());
-document.querySelector('.studio').after(Legislacao());
-
 const stage = document.querySelector('.stage');
+const editor = document.querySelector('.editor');
 const customization = createCustomizationController();
 const { finishes, models } = customization;
-const panel = PainelEdicao(document.querySelector('.editor'), stage, customization);
-const viewer = await Palco3D(stage, finishes, models);
+const panel = PainelEdicao(editor,customization);
+const layout = GaragemLayout({stage,editor,onReset:panel.restore});
+const viewer = await Palco3D(stage,finishes,models);
 if (viewer) {
   customization.attach(viewer);
   panel.enable(viewer.modelThumbnail);
+  layout.enable();
 }

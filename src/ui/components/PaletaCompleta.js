@@ -1,16 +1,16 @@
 import { arrangeColors, finishName, palette, partPresets, studioColorsFor } from '../../data/palette.js';
 import { createSwatch } from './AmostrasCor.js';
+import { iconButton } from './Icon.js';
 
 export function PaletaCompleta(onSelect, trigger) {
-  const element = document.createElement('section');
+  const element = document.createElement('dialog');
   element.id = 'color-sheet';
   element.className = 'color-sheet';
-  element.hidden = true;
   element.setAttribute('aria-labelledby', 'color-sheet-title');
   element.innerHTML = `
     <header class="sheet-header">
       <div><h2 id="color-sheet-title"></h2><output aria-label="Cor atual"></output></div>
-      <button type="button" aria-label="Fechar paleta">×</button>
+      ${iconButton('close','Fechar paleta')}
     </header>
     <div class="color-families"></div>`;
 
@@ -21,8 +21,8 @@ export function PaletaCompleta(onSelect, trigger) {
   let buttons = [];
 
   function close(restoreFocus = true) {
-    if (element.hidden) return;
-    element.hidden = true;
+    if (!element.open) return;
+    element.close();
     trigger.setAttribute('aria-expanded', 'false');
     if (restoreFocus) trigger.focus({ preventScroll: true });
   }
@@ -48,8 +48,7 @@ export function PaletaCompleta(onSelect, trigger) {
   }
 
   closeButton.addEventListener('click', () => close());
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || element.hidden) return;
+  element.addEventListener('cancel', event => {
     event.preventDefault();
     close();
   });
@@ -59,7 +58,7 @@ export function PaletaCompleta(onSelect, trigger) {
     close,
     select,
     toggle(part, color) {
-      if (!element.hidden) {
+      if (element.open) {
         close();
         return;
       }
@@ -78,7 +77,7 @@ export function PaletaCompleta(onSelect, trigger) {
         appendFamily('Cor salva', [['Cor salva', color]]);
       }
       select(part, color);
-      element.hidden = false;
+      element.showModal();
       trigger.setAttribute('aria-expanded', 'true');
       families.scrollTop = 0;
       closeButton.focus({ preventScroll: true });

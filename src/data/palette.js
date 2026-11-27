@@ -58,7 +58,7 @@ export const palette = {
   seat:withColors('Banco',[
     ['Preto','#292729'],['Caramelo','#925f3b'],['Café','#573a30'],['Areia','#af9880'],['Vinho','#65273f']
   ]),
-  rim:withColors('Rodas',[
+  rim:withColors('Cor das rodas',[
     ['Grafite','#303438'],['Prata','#a2a7ac'],['Bronze','#96784d'],['Dourado','#c29a42'],['Preto ônix','#17191d']
   ]),
   shocks:withColors('Molas dos amortecedores',[

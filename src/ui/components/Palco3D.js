@@ -6,8 +6,9 @@ export async function Palco3D(element, finishes, models) {
   const hint = element.querySelector('#drag-hint');
   const loading = element.querySelector('#loading');
   const progress = element.querySelector('progress');
-  const controls = ControlesCamera();
-  element.insertBefore(controls.element, element.querySelector('#color-sheet'));
+  const recovery = element.querySelector('#environment-recovery');
+  const controls = ControlesCamera(element);
+  element.append(controls.element);
   const lifecycle = new AbortController();
   window.addEventListener('pagehide', event => {
     if (!event.persisted) lifecycle.abort();
@@ -18,10 +19,15 @@ export async function Palco3D(element, finishes, models) {
       finishes, models,
       signal: lifecycle.signal,
       onProgress: value => { progress.value = value; },
-      onOrbit: controls.clearAngle,
+      onOrbit: () => controls.showPerspective(''),
+      onPerspective: controls.showPerspective,
+      onEnvironmentRecovery: name => {
+        recovery.textContent = name ? `Falha ao abrir ${name}. O visor abriu o Estúdio cinematográfico. Recarregue a página para tentar novamente.` : '';
+        recovery.hidden = !name;
+      },
       onInteract: () => { hint.hidden = true; }
     });
-    controls.enable(viewer);
+    controls.enable(viewer, lifecycle.signal);
     canvas.tabIndex = 0;
     hint.hidden = false;
     return viewer;

@@ -22,8 +22,9 @@ function mockStorage(t, saved) {
 }
 
 test('acessórios mantêm os identificadores e as opções', () => {
-  assert.deepEqual(defaultModels, { tailLight: 'original', headlight: 'original', mirrors: 'original' });
-  assert.deepEqual(Object.values(modelParts).map(({models}) => Object.keys(models).length), [6, 9, 9]);
+  assert.deepEqual(defaultModels, { tailLight: 'original', headlight: 'original', mirrors: 'original',
+    wheels: 'original', tires: 'original', plate: 'original' });
+  assert.deepEqual(Object.values(modelParts).map(({models}) => Object.keys(models).length), [6, 9, 9, 5, 4, 6]);
   assert.equal(validModel('unknown', 'original'), false);
   assert.equal(validModel('headlight', 'toString'), false);
 });
@@ -57,6 +58,12 @@ test('personalização valida, salva e restaura cores e modelos', t => {
   assert.deepEqual(calls, [['trim', '#fedcba'], ['mirrors', 'touring']]);
   assert.equal(stored().trim, '#fedcba');
   assert.equal(stored().models.mirrors, 'touring');
+  assert.equal(customize.setModel('wheels', 'sport'), true);
+  assert.equal(customize.setModel('tires', 'scramblerLight'), true);
+  assert.equal(customize.setModel('plate', 'sideRight'), true);
+  assert.deepEqual(readModels(), {
+    ...defaultModels, mirrors: 'touring', wheels: 'sport', tires: 'scramblerLight', plate: 'sideRight'
+  });
   customize.reset();
   assert.deepEqual(stored(), { ...factoryFinishes, models: defaultModels });
 });

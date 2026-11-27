@@ -1,78 +1,113 @@
 import { ControlesIluminacao } from './ControlesIluminacao.js';
-import { studioModes } from '../../environment/studioLighting.js';
-import { defaultFov, studioAngle } from '../../features/camera/cameraPresets.js';
+import { EnvironmentSelector } from './EnvironmentSelector.js';
+import { cameraGroups, cameraViews, defaultFov } from '../../features/camera/cameraPresets.js';
+import { icon, iconButton } from './Icon.js';
 
-const angles = [
-  ['3/4', studioAngle], ['Direita', [0, .05]], ['Esquerda', [Math.PI, .05]],
-  ['Frente', [Math.PI / 2, .12]], ['Traseira', [-Math.PI / 2, .12]],
-  ['Superior', [0, 1.52]], ['Inferior', [0, -1.52]], ['3/4 traseiro', [-.68,.16]]
-];
-
-export function ControlesCamera() {
+export function ControlesCamera(stage) {
   const element = document.createElement('fieldset');
   element.className = 'camera-controls';
   element.disabled = true;
-  element.setAttribute('aria-label', 'Controles da câmera');
+  element.setAttribute('aria-label','Controles da visualização');
   element.innerHTML = `
-    <div class="camera-fov">
-      <label for="fov">Campo de visão</label>
+    <select class="camera-perspective" aria-label="Perspectiva">
+      <option value="" disabled>Vista livre</option>
+      ${cameraGroups.map(([label,views])=>`<optgroup label="${label}">
+        ${Object.entries(views).filter(([id])=>id!=='lightTest').map(([id,[name]])=>`<option value="${id}">${name}</option>`).join('')}
+      </optgroup>`).join('')}
+      <optgroup label="Iluminação"><option value="lightTest">Teste do farol</option></optgroup>
+    </select>
+    ${iconButton('pause','Rotação automática','data-camera="orbit" aria-pressed="true"')}
+    ${iconButton('settings','Ajustes da câmera e do estúdio','popovertarget="viewer-settings"')}
+    ${iconButton('fullscreen','Tela cheia','data-camera="fullscreen" aria-pressed="false"')}
+    <div id="viewer-settings" popover class="viewer-settings" aria-label="Ajustes da visualização">
+      <label for="fov">Campo de visão <output for="fov">${defaultFov}°</output></label>
       <input id="fov" type="range" min="24" max="70" value="${defaultFov}">
-      <output for="fov">${defaultFov}°</output>
-      <div class="studio-controls">
-        <select class="studio-mode" aria-label="Iluminação do estúdio">
-        ${Object.entries(studioModes).map(([mode,label])=>`<option value="${mode}">${label}</option>`).join('')}
-        </select>
+      <div class="zoom-controls" role="group" aria-label="Zoom e restauração da câmera">
+        ${iconButton('minus','Afastar','data-camera="farther"')}
+        ${iconButton('plus','Aproximar','data-camera="closer"')}
+        ${iconButton('reset','Restaurar câmera','data-camera="reset"')}
       </div>
-    </div>
-    <div class="camera-angles" role="group" aria-label="Ângulos da câmera"></div>
-    <div class="camera-tools" role="group" aria-label="Zoom e restauração da câmera">
-      <button type="button" data-camera="closer" aria-label="Aproximar">+</button>
-      <button type="button" data-camera="farther" aria-label="Afastar">−</button>
-      <button type="button" data-camera="reset" aria-label="Restaurar câmera">↺</button>
+      <p class="viewer-notice" role="status"></p>
     </div>`;
   let viewer;
-  const angleTrack = element.querySelector('.camera-angles');
-  const fov = element.querySelector('input');
-  const output = element.querySelector('output');
-  const buttons = angles.map(([name, angle], index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    button.addEventListener('click', () => {
-      viewer.setView(...angle);
-      setActive(index);
-    });
-    angleTrack.append(button);
-    return button;
-  });
+  let preferredFov = defaultFov;
+  const get = selector => element.querySelector(selector);
+  const perspective = get('.camera-perspective');
+  const orbit = get('[data-camera="orbit"]');
+  const fullscreen = get('[data-camera="fullscreen"]');
+  const fov = get('#fov');
+  const settings = get('#viewer-settings');
+  const notice = get('.viewer-notice');
+  perspective.value = 'studio';
+  const environments = EnvironmentSelector();
+  orbit.after(ControlesIluminacao(enabled=>viewer.setHeadlight(enabled)),environments.trigger);
+  element.append(environments.element);
 
-  function setActive(active) {
-    buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === active)));
+  function showFov(value) {
+    fov.value = value;
+    get('output').value = `${value}°`;
   }
-
-  setActive(0);
-  fov.addEventListener('input', () => {
-    output.value = `${fov.value}°`;
-    viewer.setFov(fov.valueAsNumber);
-  });
-  const studio = element.querySelector('.studio-mode');
-  studio.after(ControlesIluminacao(enabled => viewer.setHeadlight(enabled)));
-  studio.addEventListener('change',()=>viewer.setStudio(studio.value));
-  element.querySelector('[data-camera="closer"]').onclick = () => viewer.zoom(1 / .86);
-  element.querySelector('[data-camera="farther"]').onclick = () => viewer.zoom(1 / 1.16);
-  element.querySelector('[data-camera="reset"]').onclick = () => {
+  perspective.onchange = () => {
+    const id = perspective.value;
+    if (!id) return;
+    const effective = cameraViews[id][1]?.fov ?? preferredFov;
+    viewer.setPerspective(id,effective);
+    showFov(effective);
+  };
+  fov.oninput = () => {
+    preferredFov = fov.valueAsNumber;
+    showFov(preferredFov);
+    viewer.setFov(preferredFov);
+  };
+  get('[data-camera="closer"]').onclick = () => viewer.zoom(1/.86);
+  get('[data-camera="farther"]').onclick = () => viewer.zoom(1/1.16);
+  get('[data-camera="reset"]').onclick = () => {
     viewer.reset();
-    fov.value = defaultFov;
-    output.value = `${defaultFov}°`;
-    setActive(0);
+    preferredFov = defaultFov;
+    showFov(defaultFov);
+    perspective.value = 'studio';
+  };
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let orbitEnabled = true;
+  function reflectOrbit() {
+    const running = orbitEnabled && !reduced.matches;
+    orbit.disabled = reduced.matches;
+    orbit.setAttribute('aria-pressed',String(running));
+    orbit.innerHTML = icon(running ? 'pause' : 'orbit');
+    orbit.title = reduced.matches ? 'Rotação pausada por movimento reduzido' : running ? 'Pausar rotação' : 'Ativar rotação';
+  }
+  orbit.onclick = () => {
+    orbitEnabled = !orbitEnabled;
+    viewer.setAutoOrbit(orbitEnabled);
+    reflectOrbit();
+  };
+
+  fullscreen.hidden = !document.fullscreenEnabled;
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement === stage) await document.exitFullscreen();
+      else await stage.requestFullscreen();
+    } catch {
+      notice.textContent = 'Tela cheia indisponível neste navegador.';
+      settings.showPopover();
+    }
   };
 
   return {
     element,
-    clearAngle: () => setActive(-1),
-    enable(instance) {
+    showPerspective: id => { perspective.value = id; },
+    enable(instance,signal) {
       viewer = instance;
+      environments.enable(viewer);
       element.disabled = false;
+      reflectOrbit();
+      reduced.addEventListener('change',reflectOrbit,{signal});
+      document.addEventListener('fullscreenchange',()=>{
+        const active = document.fullscreenElement === stage;
+        fullscreen.setAttribute('aria-pressed',String(active));
+        fullscreen.title = active ? 'Sair da tela cheia' : 'Tela cheia';
+      },{signal});
     }
   };
 }

@@ -1,9 +1,9 @@
 export function ModelosPeca(part, options, onSelect) {
   const element = document.createElement('div');
-  element.className = 'model-options swatches';
+  element.className = 'model-options';
   element.id = `${part}-models`;
-  element.setAttribute('role', 'tabpanel');
-  element.setAttribute('aria-labelledby', `tab-${part}`);
+  element.setAttribute('role', 'group');
+  element.setAttribute('aria-label', 'Modelos disponíveis');
   element.title = 'Modelos de acessórios para simulação estética';
 
   let hasThumbnails = false;

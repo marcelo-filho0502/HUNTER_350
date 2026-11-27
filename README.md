@@ -22,7 +22,7 @@ A página carrega `src/main.js`. O build gera `dist/`.
 | --- | --- |
 | `src/model/` | Montagem e ancoragens compartilhadas. `body/`, `mechanical/` e `cockpit/` constroem os conjuntos fixos. `accessories/` constrói os modelos substituíveis. `materials/` mantém as superfícies compartilhadas e `shared/` os utilitários de montagem. |
 | `src/renderer/` | Geometria genérica, transformação de malhas, buffers, texturas, shaders e passes WebGL. `createViewer.js` integra esses módulos e expõe a API para o estúdio. |
-| `src/environment/` | Mapa de reflexos, modos de iluminação, feixe e distribuição de partículas. |
+| `src/environment/` | Cenários 3D, perfis de luz, mapas de reflexo, feixe e distribuição de partículas. |
 | `src/features/camera/` | Enquadramentos, controles, transições e retomada de órbita, atualizados pelo loop do visualizador. |
 | `src/features/customization/` | Validação e aplicação das escolhas, persistência e miniaturas. |
 | `src/data/` | Catálogo de peças e acabamentos, especificações e legislação. |
@@ -43,11 +43,14 @@ Para adicionar uma variante a uma categoria existente, registre seu identificado
 
 As ações de edição passam por `customizationController.js`. Inclua novas ações de edição ali e ligue-as à interface por meio da API pública do visualizador. O armazenamento usa a chave `garagem350.finishes.v1`, aceita índices de cores antigos e mantém as escolhas de acessórios no objeto `models`.
 
-Para mudar a luz, ajuste `environment/studioLighting.js`. A distribuição do feixe e da poeira fica em `environment/atmosphere.js`. A ordem dos passes e o estado WebGL ficam em `renderer/sceneRenderer.js`. Use o loop existente em `createViewer.js` para atualizações de câmera ou ambiente.
+Cada cenário tem sua geometria e seu perfil em `src/environment/scenes/`. Registre novos cenários em `src/data/environmentCatalog.js`. O gerenciador carrega módulos sob demanda, reutiliza os dois ambientes após o primeiro carregamento e interpola a iluminação e os reflexos na troca. O visualizador salva ambiente, nível gráfico e modo de desfoque em `garagem350.viewer.v1`. Essa chave é independente das preferências de peças e cores.
 
-O botão de farol ao lado do seletor de estúdio controla uma luz na cena. Cada
-variante tem perfil próprio em `environment/headlightBeam.js`. O feixe usa
-fatias translúcidas amostradas em coordenadas do estúdio. O teste de profundidade
-oculta a dispersão e a poeira atrás da moto em relação à câmera. A simulação
-não calcula mapas de sombra do farol nem a distribuição certificada de um
-conjunto óptico real.
+Todas as geometrias, microtexturas, paisagens e mapas de reflexo dos cenários são gerados pelo projeto. As imagens WebP em `public/assets/environments/` são capturas dos próprios cenários no Garagem 350, reduzidas a 320 × 180. A ambientação usa iluminação analítica e mapas de radiância compactos. As sombras de contato e de janelas são aproximações procedurais.
+
+O Estúdio Cinematográfico mantém o palco escuro e o feixe dourado. O Galpão Vintage usa alvenaria, madeira, concreto, metal pintado, couro e vidro com padrões em coordenadas do mundo, relevo de rejunte e variações de rugosidade. A arquitetura, o mobiliário, as placas, as microtexturas e as miniaturas foram produzidos pelo projeto. As referências visuais de materiais incluem [Brick Wall 001](https://polyhaven.com/a/brick_wall_001) e [Concrete Floor](https://polyhaven.com/a/concrete_floor), da Poly Haven. Nenhum mapa externo acompanha a aplicação.
+
+No Galpão Vintage, o renderizador WebGL grava a cor do cenário e a profundidade linear em RGBA8. A caixa tridimensional das peças da moto é projetada no espaço da câmera para definir a faixa nítida. Um filtro gaussiano separável em resolução reduzida calcula o desfoque a partir da profundidade, rejeita amostras de superfícies muito afastadas umas das outras e reconstrói a imagem na resolução do canvas. Um passe apenas de profundidade repõe as oclusões da arquitetura antes da renderização nativa da moto, incluindo decalques e lentes. A poeira distante usa pontos ligeiramente maiores e de menor opacidade. Os passes de desfoque são dispensados no estúdio e no modo Desativado, e um framebuffer incompatível deixa a cena utilizável em foco direto.
+
+Quando o ambiente salvo falha no carregamento inicial, o visor indica que abriu o Estúdio cinematográfico e registra a causa no console. A preferência original permanece salva até uma troca explícita, mesmo que o usuário mude a qualidade gráfica. Preferências de ambientes removidos migram para o estúdio, preservando as outras chaves.
+
+Os perfis dos faróis ficam em `src/data/headlightProfiles.js`. Piso, paredes, poeira e feixes avaliam o campo óptico em coordenadas do mundo. Os reflexos usam o mapa do cenário e a rugosidade da superfície. A simulação não calcula mapas de oclusão do farol ou reflexos geométricos em tempo real.
