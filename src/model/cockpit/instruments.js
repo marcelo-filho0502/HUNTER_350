@@ -2,7 +2,7 @@ import * as T from '../../renderer/geometry.js';
 
 export function addInstruments({ helpers, materials }) {
   const { mesh, box, bar, ring, decal } = helpers;
-  const { enamel, alloy, machined, mirrorGlass } = materials;
+  const { enamel, alloy, machined, mirrorGlass, lensShell, red } = materials;
   const lampRim=(x,y,z,radius,thickness,mat)=>
     ring(x,y,z,radius,thickness,mat).rotation.y=Math.PI/2;
   bar([.464,.805,.07],[.502,.805,.07],.028,enamel);
@@ -22,9 +22,39 @@ export function addInstruments({ helpers, materials }) {
     }
     ink.fillStyle='#c1cabd';ink.fillRect(-w*.17,h*.08,w*.34,h*.16);
     ink.fillStyle='#323b34';ink.font='bold 54px monospace';ink.textAlign='center';ink.fillText('350',0,h*.207);
-    ink.strokeStyle='#d35847';ink.lineWidth=9;ink.beginPath();ink.moveTo(0,0);ink.lineTo(-w*.31,h*.20);ink.stroke();
+    ink.fillStyle='#d9dedf';
+    ink.font='23px sans-serif';
+    ink.textAlign='center';
+    for(let i=0;i<=6;i++){
+      const a=Math.PI*(.78+i*.24);
+      ink.fillText(String(20*i),Math.cos(a)*w*.305,Math.sin(a)*w*.305+h*.015);
+    }
+    ink.font='18px sans-serif';
+    ink.fillText('km/h',0,-h*.09);
   });
-  bar([.434,.917,-.033],[.402,.971,-.033],.057,enamel,.060);
+  const face = [.401,.974,-.033];
+  const axis = [-Math.cos(1.04),Math.sin(1.04),0];
+  const center = offset => face.map((v,i)=>v+axis[i]*offset);
+  bar([.434,.917,-.033],center(-.009),.050,enamel,.058);
+  bar(center(-.009),center(-.002),.059,enamel,.057);
+  mesh(new T.BandedGeometry(3,40,(band,u,v)=>{
+    const rings=[[.059,-.004],[.057,.008],[.0535,.008],[.053,.002]];
+    const [r,lift]=T.interpolate(rings[band],rings[band+1],u);
+    const a=v*Math.PI*2, up=r*Math.sin(a);
+    return [face[0]+axis[0]*lift+axis[1]*up,face[1]+axis[1]*lift-axis[0]*up,
+      face[2]+r*Math.cos(a)];
+  },-1),machined,0,0,0);
+  // The cover floats above the dial and pointer inside the raised bezel.
+  mesh(new T.SurfaceGeometry(7,40,(u,v)=>{
+    const a=v*2*Math.PI, radial=.053*u, lift=.010-.003*u*u;
+    const up=radial*Math.sin(a);
+    return [face[0]+axis[0]*lift+axis[1]*up,face[1]+axis[1]*lift-axis[0]*up,
+      face[2]+radial*Math.cos(a)];
+  }),lensShell,0,0,0);
+  const pointer=center(.0035);
+  const zero=[pointer[0]-.016,pointer[1]-.010,pointer[2]-.032];
+  bar(pointer,zero,.0016,red,.0005);
+  bar(center(.001),center(.0055),.004,enamel);
   bar([.414,.942,.066],[.39,.977,.066],.031,enamel);
   bar([.391,.976,.066],[.386,.984,.066],.027,mirrorGlass);
   const navigation=decal(.047,.047,(ink,w,h)=>{

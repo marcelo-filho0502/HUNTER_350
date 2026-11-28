@@ -116,6 +116,10 @@ float finishPattern(vec3 normal){
   }
   if(pattern>3.5 && pattern<4.5)
     return sin(6.283185*(tex.x*detail.x+.05*sin(tex.y*38.)));
+  if(pattern>8.5){
+    vec2 q=tex*vec2(detail.x,detail.x*.58)*6.283185;
+    return mix(cos(q.x),cos(q.y),smoothstep(-.3,.3,cos((q.x+q.y)*.5)));
+  }
   if(pattern>7.5)
     return sin(6.283185*detail.x*tex.y)*.75+sin(6.283185*tex.y*37.)*.25;
   vec3 weights=abs(normal);

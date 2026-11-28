@@ -1,16 +1,18 @@
+import { metroDimensions } from '../bikeAnchors.js';
 import * as T from '../../renderer/geometry.js';
 
 export function finishFork({ helpers, materials, anchors }) {
   const { box, bar, fixing, sideNormal } = helpers;
   const { rubber, enamel, alloy, reflector } = materials;
-  const { forkSpacing } = anchors;
+  const { forkSpacing, forkSeal, forkTop } = anchors;
   for (const z of [-.098,.098]) {
     bar([.447,.844,z],[.507,.886,z*.91],.016,enamel);
     bar([.563,.578,z*.87],[.612,.587,z*.57],.008,enamel);
     fixing('socket',[.566,.577,z*1.02],sideNormal(Math.sign(z)),.006,alloy);
     fixing('flange',[.506,.884,z*.96],sideNormal(Math.sign(z)),.007,alloy);
     for (let i=0;i<9;i++) {
-      const y=.58+i*.023, x=.565-(y-.58)*(.147/.345);
+      const y=forkSeal[1]+i*.023;
+      const x=T.interpolate(forkSeal,forkTop,(y-forkSeal[1])/(forkTop[1]-forkSeal[1]))[0];
       const width=.031-i*.00045;
       bar([x+.004,y-.009,Math.sign(z)*forkSpacing],[x-.004,y+.009,Math.sign(z)*forkSpacing],width,rubber,width*.83);
     }
@@ -20,24 +22,31 @@ export function finishFork({ helpers, materials, anchors }) {
   }
 }
 
-export function addRearShock({ helpers, materials }, z) {
+export function addRearShock({ helpers, materials, anchors }, z) {
   const { mesh, bar, curve, disc, fixing, sideNormal } = helpers;
   const { shockBody, shocks, steel, enamel, alloy } = materials;
-  const springBottom=[-.641,.356,z];
-  const springTop=[-.444,.773,z];
+  const springBottom=[...anchors.rearShock.lower,z];
+  const springTop=[...anchors.rearShock.upper,z];
   const axis=new T.Vector3(...springTop).sub(new T.Vector3(...springBottom)).normalize().array();
   const lateral=[-axis[1],axis[0],0];
   const along=t=>springBottom.map((n,i)=>n+(springTop[i]-n)*t);
   bar(springBottom,along(.74),.021,shockBody);
   bar(along(.59),springTop,.012,steel);
   for (const t of [.13,.83]) bar(along(t-.015),along(t+.015),.038,shockBody);
+  const collar = (u,v) => {
+    const angle=v*2*Math.PI;
+    const radius=.034+.0012*Math.cos(angle*30);
+    return along(.070+u*.026).map((value,i)=>
+      value+radius*(lateral[i]*Math.cos(angle)+(i===2?Math.sin(angle):0)));
+  };
+  mesh(new T.SurfaceGeometry(1,90,collar,-1),shockBody,0,0,0);
   const adjuster = (u,v) => {
     const angle = v*2*Math.PI;
     const step = Math.floor(v*6)%6;
     const center = along(.083+u*(.044+step*.003));
     return center.map((value,i)=>value+.034*(lateral[i]*Math.cos(angle)+(i===2?Math.sin(angle):0)));
   };
-  mesh(new T.SurfaceGeometry(2,36,adjuster),shockBody,0,0,0);
+  mesh(new T.SurfaceGeometry(2,36,adjuster,-1),shockBody,0,0,0);
   const spring=Array.from({length:145},(_,i)=>{
     const t=i/144;
     const angle=t*Math.PI*18;
@@ -52,11 +61,11 @@ export function addRearShock({ helpers, materials }, z) {
 }
 
 export function addForkLeg({ anchors, helpers, materials }, z) {
-  const { frontAxle } = anchors;
+  const { frontAxle, forkSeal, forkTop } = anchors;
   const { bar } = helpers;
   const { shockBody, steel, enamel, gasket, machined } = materials;
-  bar([frontAxle[0],frontAxle[1],z*.85],[.565,.58,z],.030,shockBody);
-  bar([.565,.58,z],[.418,.925,z],.0205,steel);
+  bar([frontAxle[0],frontAxle[1],z*.85],[...forkSeal,z],.030,shockBody);
+  bar([...forkSeal,z],[...forkTop,z],metroDimensions.forkDiameter/2,steel);
   bar([.571,.565,z],[.562,.588,z],.030,enamel,.026);
   bar([.564,.582,z],[.559,.594,z],.025,gasket);
   bar([.622,.410,z*.97],[.606,.450,z*.98],.031,shockBody,.029);

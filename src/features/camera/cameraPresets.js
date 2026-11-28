@@ -18,6 +18,10 @@ export const partViews = {
   mirrors: {zoom:1.17,height:1.00,x:.27,azimuth:-1.29,elevation:.18},
   wheels: {zoom:1.46,height:.33,x:.62,azimuth:.12,elevation:.06},
   tires: {zoom:1.48,height:.35,x:.60,azimuth:.64,elevation:.17},
+  frontFender: {zoom:1.90,height:.60,x:.67,azimuth:.52,elevation:.18},
+  rearFender: {zoom:1.89,height:.65,x:-.73,azimuth:-.64,elevation:.23},
+  frontIndicators: {zoom:2.16,height:.87,x:.55,azimuth:1.28,elevation:.11},
+  rearIndicators: {zoom:2.16,height:.75,x:-.82,azimuth:-1.34,elevation:.12},
   plate: {zoom:1.48,height:.56,x:-.79,azimuth:-1.32,elevation:.13}
 };
 

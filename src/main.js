@@ -7,10 +7,10 @@ import { createCustomizationController } from './features/customization/customiz
 const stage = document.querySelector('.stage');
 const editor = document.querySelector('.editor');
 const customization = createCustomizationController();
-const { finishes, models } = customization;
+const { finishes, models, accessories } = customization;
 const panel = PainelEdicao(editor,customization);
 const layout = GaragemLayout({stage,editor,onReset:panel.restore});
-const viewer = await Palco3D(stage,finishes,models);
+const viewer = await Palco3D(stage,finishes,models,accessories);
 if (viewer) {
   customization.attach(viewer);
   panel.enable(viewer.modelThumbnail);

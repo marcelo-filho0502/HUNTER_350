@@ -1,7 +1,7 @@
 import { PlaneGeometry, length, sub, unit } from '../../renderer/geometry.js';
 import { plateMountModels } from '../../data/modelParts.js';
 
-export function addPlateMount({ helpers, materials }, rearFender, id) {
+export function addPlateMount({ helpers, materials }, mounts, id) {
   const { mesh, box, fixing, decal } = helpers;
   const { enamel, glass, red, machined } = materials;
   const { x, y, z: plateZ = 0, angle, railSpacing, points } = plateMountModels[id];
@@ -35,15 +35,10 @@ export function addPlateMount({ helpers, materials }, rearFender, id) {
     holder(.022,.027,.118,.058,.025,enamel);
   } else {
     for (const z of [-railSpacing,railSpacing]) {
-      const pointOnFender = (u, thickness) => {
-        const width = rearFender(u,1)[2];
-        return rearFender(u,.5+z/(2*width),thickness);
-      };
-      const base = pointOnFender(.83,.013);
-      const bend = pointOnFender(1,.015);
+      const [base,bend]=mounts.plateRail(z);
       arm(base,bend);
       arm(bend,platePoint(.046,.020,z));
-      fixing('socket',pointOnFender(.83,-.002),[-.63,.77,0],.005,machined);
+      fixing('socket',base,[-.63,.77,0],.005,machined);
     }
   }
   for (const side of [-1,1])

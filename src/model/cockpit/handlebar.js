@@ -1,15 +1,21 @@
 import * as T from '../../renderer/geometry.js';
-import { addIndicator } from '../accessories/indicators.js';
 
 export function addHandlebar(context) {
   const { helpers, materials, anchors, bike, brakeFittings } = context;
   const { mesh, box, bar, curve, cable, fixing } = helpers;
   const { rubber, enamel, steel, alloy, panelInset, machined, red, gripRubber } = materials;
-  const { tailMount } = anchors;
+  const { tailMount, frontIndicatorMount, rearIndicatorOffset } = anchors;
   const mirrorAnchors = [];
-  curve([[.39,1.012,-.351],[.415,.989,-.210],[.444,.935,-.091],[.444,.935,.091],[.415,.989,.210],[.39,1.012,.351]],.012,enamel);
+  // The grip axes sweep toward the rider from the fixed center clamps.
+  const gripSetback=.084;
+  const bend=[
+    [.444,.935,.091],[.392,.964,.174],
+    [.410-gripSetback,1.003,.265],[.386-gripSetback,1.014,.372]
+  ];
+  const left=bend.toReversed().map(([x,y,z])=>[x,y,-z]);
+  curve([...left,...bend],.012,enamel);
   for(const s of [-1,1]){
-    const onBar=([x,y,z])=>[x,y+.019,z+s*.050];
+    const onBar=([x,y,z])=>[x-gripSetback,y+.019,z+s*.050];
     const cockpitStart=bike.children.length;
     bar([.41,.984,s*.215],[.386,.995,s*.322],.020,gripRubber,.0205);
     bar([.411,.983,s*.214],[.409,.985,s*.225],.0225,rubber);
@@ -46,7 +52,8 @@ export function addHandlebar(context) {
     bar([leverPivot[0],.981,leverPivot[2]],[leverPivot[0],1.003,leverPivot[2]],.008,enamel);
     bar([leverPivot[0],1.002,leverPivot[2]],[leverPivot[0],1.005,leverPivot[2]],.005,steel);
     mesh(new T.SurfaceGeometry(22,12,leverSurface,s),machined,0,0,0);
-    bar([.387,.995,s*.318],[.385,.996,s*.327],.018,enamel);
+    bar([.387,.995,s*.318],[.385,.996,s*.344],.017,enamel,.014);
+    fixing('socket',[.385,.996,s*.345],[0,0,s],.0035,machined);
     const switchCenter=[.410,1.010,s*.197];
     bar([switchCenter[0],1.005,switchCenter[2]],[switchCenter[0],1.016,switchCenter[2]],.010,s>0?red:enamel);
     box(.413,1.018,s*.197,.011,.004,.006,enamel);
@@ -55,8 +62,8 @@ export function addHandlebar(context) {
     const loomOrigin=[.393,.975,s*.189];
     if(s>0){
       box(.441,1.017,.184,.044,.028,.040,enamel);
-      box(.441,1.033,.184,.047,.006,.043,panelInset);
-      for(const z of [.169,.199]) bar([.447,1.036,z],[.447,1.039,z],.003,machined);
+      box(.441,1.030,.184,.047,.006,.043,panelInset);
+      for(const z of [.169,.199]) bar([.447,1.033,z],[.447,1.036,z],.003,machined);
     }else{
       const charger=box(.406,.965,-.205,.027,.020,.030,enamel);
       charger.rotation.z=-.18;
@@ -77,7 +84,7 @@ export function addHandlebar(context) {
       const origin=onBar(hoseOrigin);
       const guide=[.544,.575,.142];
       bar(onBar([.448,1.010,.192]),origin,.006,machined);
-      cable([origin,[.480,.994,.219],[.507,.890,.163],[.522,.753,.140],
+      cable([origin,[.413,.994,.219],[.507,.890,.163],[.522,.753,.140],
         guide,[.570,.458,.151],brakeFittings.front],.0035,machined);
       bar([.549,.575,.100],guide,.004,enamel);
     }else{
@@ -87,21 +94,20 @@ export function addHandlebar(context) {
       bar([-.046,.512,-.108],actuatorBase,.013,enamel);
       bar(actuatorBase,actuator,.006,alloy);
       bar([.025,.567,-.117],stop,.006,enamel);
-      cable([onBar(clutchOrigin),[.475,.979,-.214],[.477,.880,-.143],
+      cable([onBar(clutchOrigin),[.405,.979,-.214],[.477,.880,-.143],
         [.410,.797,-.171],[.319,.687,-.176],[.135,.593,-.170],stop,actuator],.0035,machined);
     }
     const harnessMount=[.443,.847,s*.127];
     bar([.446,.847,s*.105],harnessMount,.006,enamel);
-    cable([onBar(loomOrigin),[.405,.949,s*.206],[.427,.890,s*.151],harnessMount],.003);
+    cable([onBar(loomOrigin),[.362,.949,s*.206],[.427,.890,s*.151],harnessMount],.003);
     const frontMount=[.491,.873,s*.089];
-    const frontCase=[.532,.87,s*.166];
+    const frontCase=[frontIndicatorMount[0],frontIndicatorMount[1],s*frontIndicatorMount[2]];
     bar([.498,.861,s*.078],frontMount,.012,enamel);
     bar(frontMount,frontCase,.008,enamel);
     fixing('flange',[frontMount[0],frontMount[1],frontMount[2]+s*.007],[0,.1,s],.0047,alloy);
-    addIndicator(context, .544,.87,s*.166,1);
     bar([-.744,.788,s*.073],[tailMount[0],tailMount[1],s*.075],.012,enamel);
-    bar([tailMount[0],tailMount[1],s*.067],[tailMount[0]-.011,tailMount[1],s*.153],.008,enamel);
-    addIndicator(context, tailMount[0]-.027,tailMount[1],s*.155,-1);
+    bar([tailMount[0],tailMount[1],s*.067],
+      [tailMount[0]+rearIndicatorOffset[0],tailMount[1],s*rearIndicatorOffset[2]],.008,enamel);
     fixing('socket',[.482,.824,s*.104],[.07,-.06,s],.007,alloy);
   }
   return mirrorAnchors;

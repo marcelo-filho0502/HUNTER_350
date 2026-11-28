@@ -1,41 +1,87 @@
 import * as T from '../../renderer/geometry.js';
+import { bikeAnchors, metroDimensions } from '../bikeAnchors.js';
+
+export const seatForm = {
+  riderSeatThickness: .090,
+  passengerSeatThickness: .113,
+  frontSeatThickness: .073,
+  seatSidewallHeight: .62,
+  seatCrownRadius: .040,
+  seatBaseThickness: .010,
+  passengerRise: .062,
+  seatWidth: .274
+};
+
+function createSaddle(form) {
+  const [noseX,noseY]=bikeAnchors.tankSeatJunction;
+  const ride=metroDimensions.riderSeatHeight;
+  const rise=form.passengerRise;
+  const width=form.seatWidth/2;
+  // X, unloaded crown height, foam thickness, and section half-width.
+  const stations=[
+    [-.803,.810,0,0],[-.790,.825,.054,width*.38],
+    [-.754,ride+rise*.83,form.passengerSeatThickness*.70,width*.70],
+    [-.681,ride+rise*.98,form.passengerSeatThickness*.92,width*.91],
+    [-.594,ride+rise,form.passengerSeatThickness,width],
+    [-.503,ride+rise*.73,form.passengerSeatThickness*.95,width],
+    [-.427,ride+rise*.33,form.riderSeatThickness*1.06,width*.98],
+    [-.351,ride+.004,form.riderSeatThickness,width*.91],
+    [-.298,ride,form.riderSeatThickness*.96,width*.84],
+    [-.233,ride+.003,form.frontSeatThickness*1.16,width*.70],
+    [noseX-.016,.796,form.frontSeatThickness,width*.56],
+    [noseX+.010,.792,form.frontSeatThickness*.67,width*.40],
+    [noseX+.025,noseY,0,0]
+  ];
+  const profiles=Array.from({length:9},(_,i)=>new T.CatmullRomCurve3(stations.map(([x,top,depth,w])=>{
+    const radius=Math.min(form.seatCrownRadius,w*.46,depth*.50);
+    const section=[
+      [top,0],[top-radius*.10,w*.46],[top-radius*.36,w-radius*.45],
+      [top-radius*.84,w*.98],[top-depth*.55,w],
+      [top-depth*(.58+.56*form.seatSidewallHeight),w*.90],
+      [top-depth,w*.73],[top-depth,w*.47],[top-depth,0]
+    ];
+    return new T.Vector3(x,...section[i]);
+  })));
+  const profileEnd=profiles.length-1;
+  return (u,v)=>{
+    const side=v<=.5?1:-1;
+    const t=(side>0?v:1-v)*2*profileEnd;
+    const i=Math.min(profileEnd-1,Math.floor(t)), f=t-i;
+    const b=profiles[i].at(u),c=profiles[i+1].at(u);
+    const a=i===0?[...c.slice(0,2),-c[2]]:profiles[i-1].at(u);
+    const d=i+1===profileEnd?[...b.slice(0,2),-b[2]]:profiles[i+2].at(u);
+    const [x,y,z]=b.map((n,j)=>n+.5*f*(c[j]-a[j]+f*(2*a[j]-5*n+4*c[j]-d[j]
+      +f*(3*(n-c[j])+d[j]-a[j]))));
+    return [x,y,z*side];
+  };
+}
+
+export const saddleSurface=createSaddle(seatForm);
 
 export function addSeat({ helpers, materials }) {
-  const { mesh, curve } = helpers;
-  const { seat, enamel, stitching } = materials;
-  // A rounded passenger pad rises above the deeper rider pocket.
-  const seatSections=[
-    [-.795,.803,.804,.004],[-.749,.789,.835,.070],[-.655,.775,.850,.110],
-    [-.551,.761,.846,.128],[-.447,.747,.827,.130],[-.346,.727,.795,.123],
-    [-.246,.738,.794,.103],[-.201,.749,.797,.079],[-.164,.788,.790,.004]
-  ];
-  const seatCrown=new T.CatmullRomCurve3(seatSections.map(([x,,top,width])=>new T.Vector3(x,top,width)));
-  const seatBase=new T.CatmullRomCurve3(seatSections.map(([x,bottom])=>new T.Vector3(x,bottom,0)));
-  const saddle=(u,v)=>{
-    const [x,top,width]=seatCrown.at(u);
-    const [,bottom]=seatBase.at(u);
-    const angle=v*2*Math.PI, sine=Math.sin(angle), cosine=Math.cos(angle);
-    const height=.5+.5*Math.sign(cosine)*Math.abs(cosine)**.65;
-    const taper=1-.28*Math.max(0,-cosine)**1.4;
-    return [x,bottom+(top-bottom)*height,width*taper*Math.sign(sine)*Math.abs(sine)**.72];
+  const { mesh, curve }=helpers;
+  const { seat, enamel, stitching }=materials;
+  mesh(new T.SurfaceGeometry(76,64,saddleSurface,-1),seat,0,0,0);
+
+  // The molded pan closes beneath the upholstered return.
+  const base=(u,v)=>{
+    const [x,y,z]=saddleSurface(.025+.95*u,.30+.40*v);
+    return [x,y-seatForm.seatBaseThickness*Math.sin(Math.PI*u)**.5*Math.sin(Math.PI*v),z*.95];
   };
-  mesh(new T.SurfaceGeometry(56,48,saddle,-1),seat,0,0,0);
-  mesh(new T.SurfaceGeometry(32,12,(u,v)=>{
-    const [x,y,z]=saddle(u,.26+.48*v);
-    return [x,y-.005,z*.97];
-  },-1),enamel,0,0,0);
-  for (const edge of [.205,.795]) {
-    const seam=Array.from({length:27},(_,i)=>{
-      const [x,y,z]=saddle(.018+i*.037,edge);
-      return [x,y+.00055,z*1.003];
+  mesh(new T.SurfaceGeometry(48,20,base,-1),enamel,0,0,0);
+
+  const perimeter=Array.from({length:73},(_,i)=>{
+    const side=i<=36?1:-1;
+    const t=(i<=36?i:72-i)/36;
+    const [x,y,z]=saddleSurface(t,side>0?.300:.700);
+    return [x,y,z+side*.00024*Math.sin(Math.PI*t)];
+  });
+  curve(perimeter,.00064,stitching,80,5);
+  for (const section of [.57,.625,.68,.735,.79,.845]) {
+    const points=Array.from({length:23},(_,i)=>{
+      const [x,y,z]=saddleSurface(section,(.86+i*.28/22)%1);
+      return [x,y+.00038,z];
     });
-    curve(seam,.00095,stitching,29,5);
-  }
-  for (const seam of [.51,.55,.60,.65,.70,.75,.80,.85]) {
-    const points=Array.from({length:19},(_,i)=>{
-      const [x,y,z]=saddle(seam,(-.17+i*.34/18+1)%1);
-      return [x,y+.001,z];
-    });
-    curve(points,.0011,stitching,20,5);
+    curve(points,.00054,stitching,23,5);
   }
 }

@@ -30,6 +30,7 @@ export function modelThumbnail(group, transform, direction) {
       triangles.push({points, fill:`rgba(${fill.join(',')},${mat.opacity??1})`, depth:points.reduce((sum,p)=>sum+p[2],0)});
     }
   }
+  if (!triangles.length) return canvas;
   const scale=Math.min(130/(maxX-minX),55/(maxY-minY));
   const centerX=(maxX+minX)/2, centerY=(maxY+minY)/2;
   triangles.sort((a,b)=>a.depth-b.depth);

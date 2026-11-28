@@ -1,3 +1,4 @@
+import { indicatorLevel } from '../features/lighting/indicatorDemo.js';
 import { cameraViews, plateView } from '../features/camera/cameraPresets.js';
 import { headlightBeam } from '../environment/headlightBeam.js';
 import { createHeadlightController } from '../features/lighting/headlightController.js';
@@ -5,7 +6,7 @@ import { createEnvironmentManager } from '../environment/environmentManager.js';
 import { environmentCatalog, focusModes, graphicQuality } from '../data/environmentCatalog.js';
 import { readViewPreferences, saveViewPreferences } from '../features/customization/viewPreferences.js';
 import { atmosphereGeometry } from '../environment/atmosphere.js';
-import { defaultModels, validModel } from '../data/modelParts.js';
+import { defaultModels, validModel, plateMountModels } from '../data/modelParts.js';
 import { modelThumbnail } from '../features/customization/modelThumbnail.js';
 import { createCameraController } from '../features/camera/cameraController.js';
 import { createBike } from '../model/createBike.js';
@@ -17,7 +18,7 @@ import { createSceneRenderer } from './sceneRenderer.js';
 const channels = value => [value >> 16, (value >> 8) & 255, value & 255];
 const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-export async function createViewer(canvas, { finishes: colors, models = defaultModels, signal, onProgress, onInteract, onOrbit, onPerspective = () => {}, onEnvironmentRecovery = () => {} }) {
+export async function createViewer(canvas, { finishes: colors, models = defaultModels, accessories = {}, signal, onProgress, onInteract, onOrbit, onPerspective = () => {}, onEnvironmentRecovery = () => {} }) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true });
   if (!gl) throw new Error('WebGL indisponível');
   const { program, resources, environments, compile, dispose: disposeResources } = createWebGLResources(gl);
@@ -61,16 +62,23 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
       const active = {};
       let opaque, overlays, transparent, lamp, bikeBounds, windowDust;
       const headlight = createHeadlightController();
-      function choose(part,id) {
-        if (selected[part] === id) return;
-        if (part === 'headlight') {
-          const model = buildModel.headlight(id);
-          swap(part, batch(model.children,true));
-          lamp = headlightBeam(id, model.lightOrigin, model.lightEmitters);
-        } else {
-          swap(part, batch(buildModel[part](id).children,true));
-        }
-        selected[part] = id;
+      const appearance={...accessories};
+      const indicatorSets={};
+      let indicatorMode='off', indicatorStart=0;
+      function mount(part,id) {
+        const options=part==='plate'?{rearFender:selected.rearFender}:appearance[part];
+        const model=buildModel[part](id,false,options);
+        swap(part,batch(model.children,true));
+        if (part==='headlight') lamp=headlightBeam(id,model.lightOrigin,model.lightEmitters);
+        if (model.indicatorEmitters) indicatorSets[part]=model.indicatorEmitters;
+      }
+      function choose(part,id,force=false) {
+        const changed=selected[part]!==id;
+        if (!changed && !force) return;
+        selected[part]=id;
+        mount(part,id);
+        if (changed && part==='rearFender' && selected.plate && !plateMountModels[selected.plate].points)
+          mount('plate',selected.plate);
         const groups = [base,...Object.values(active)];
         bikeBounds = groups.reduce((result,group)=>result.map((value,i)=>
           i<3 ? Math.min(value,group.bounds[i]) : Math.max(value,group.bounds[i])),base.bounds);
@@ -142,6 +150,9 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           applyColor(mat, value);
           if (progress === 1) transitions.delete(mat);
         }
+        for (const emitters of Object.values(indicatorSets))
+          for (const {emitter,side,segment} of emitters)
+            emitter.emissive=indicatorLevel(indicatorMode,side,segment,now-indicatorStart,motion.matches);
         const backdrop = environment.at(now,motion.matches);
         if (!windowDust && backdrop.target.profile.aperture)
           windowDust = upload(atmosphere.windowDust,null,4);
@@ -183,6 +194,18 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           headlight.set(Boolean(enabled), performance.now());
           render();
         },
+        setIndicatorDemo(mode) {
+          if (!['off','left','right','hazards'].includes(mode) || indicatorMode===mode) return;
+          indicatorMode=mode;
+          indicatorStart=performance.now();
+          render();
+        },
+        setAccessoryOptions(part,options,id=selected[part]) {
+          if (!validModel(part,id)) return;
+          appearance[part]={...options};
+          choose(part,id,true);
+          render();
+        },
         setModel(part,id) {
           if (!validModel(part,id)) return;
           interact(0,true);
@@ -192,7 +215,8 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
         },
         modelThumbnail(part,id) {
           const directions = {tailLight:[-.9,.20,.42],headlight:[.90,.22,.32],mirrors:[-.55,.27,.72],
-            wheels:[.23,.13,.95],tires:[.75,.30,.66],plate:[-.90,.18,id==='sideLeft'?-.41:.41]};
+            wheels:[.23,.13,.95],tires:[.75,.30,.66],frontFender:[.42,.53,.87],rearFender:[-.64,.48,.86],
+            frontIndicators:[.88,.23,.36],rearIndicators:[-.88,.23,.36],plate:[-.90,.18,id==='sideLeft'?-.41:.41]};
           return modelThumbnail(buildModel[part](id,true),transform,directions[part]);
         },
         focusPart(part) {

@@ -78,6 +78,13 @@ button:active:not(:disabled) { transform:scale(.98); }
 .back-button { display:inline-flex; align-items:center; gap:var(--s1); min-height:var(--target); padding-inline:var(--s1) var(--s3); color:var(--secondary); margin-bottom:var(--s2); }
 .part-picker { display:grid; gap:var(--s1); color:var(--secondary); margin-bottom:var(--s4); font-size:14px; }
 .part-picker select { width:100%; }
+.accessory-options:not(:empty) { display:grid; gap:var(--s2); margin-top:var(--s3); }
+.accessory-options .part-picker { margin:0; }
+.accessory-note,.indicator-demo p { margin:0; font-size:14px; color:var(--secondary); }
+.indicator-demo { margin-bottom:var(--s3); }
+.indicator-demo > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s1); margin-top:var(--s1); }
+.indicator-demo button { min-height:40px; padding:var(--s1); }
+.indicator-demo button[aria-pressed=true] { border-color:var(--accent); }
 .model-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); }
 .model-options button { position:relative; display:grid; justify-items:center; align-content:start; gap:var(--s1); padding:var(--s2); min-height:86px; font-size:13px; line-height:1.2; background:var(--raised); border-color:transparent; overflow-wrap:anywhere; }
 .model-options canvas { width:min(100%,112px); height:auto; }
@@ -127,6 +134,9 @@ dialog p { color:var(--secondary); margin-top:var(--s2); line-height:1.5; }
 }
 @media (prefers-reduced-motion:no-preference) {
   button { transition:transform var(--press) var(--ease-out); }
+  .model-options button,.indicator-demo button {
+    transition:transform var(--press) var(--ease-out),border-color var(--press) var(--ease-out);
+  }
   .viewer-settings:popover-open { animation:menu-in 150ms var(--ease-out); transform-origin:bottom center; }
   @keyframes menu-in { from { opacity:0; transform:translateY(5px); } }
 }

@@ -25,7 +25,7 @@ export function ModelosPeca(part, options, onSelect) {
     },
     addThumbnails(create) {
       if (hasThumbnails) return;
-      for (const [id,button] of cards) button.prepend(create(id));
+      for (const [id,button] of cards) if (!options[id].concept) button.prepend(create(id));
       hasThumbnails = true;
     }
   };

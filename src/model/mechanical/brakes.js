@@ -1,15 +1,17 @@
+import { metroDimensions } from '../bikeAnchors.js';
+import { panelLoft } from '../shared/panelGeometry.js';
 import { addBrakeRotor } from './brakeRotor.js';
 
 export function addBrakes({ helpers, materials, anchors, brakeFittings }) {
   const { mesh, box, bar, cable, ring, fixing, sideNormal, disc } = helpers;
-  const { enamel, alloy, panelInset, machined, rotorSteel } = materials;
+  const { enamel, alloy, panelInset, machined, rotorSteel, casting } = materials;
   const { frontAxle, rearAxle } = anchors;
   for (const [x,height] of [rearAxle,frontAxle]) {
     const rear = x < 0;
     const polar = (radius,angle,z) => [x+radius*Math.cos(angle),height+radius*Math.sin(angle),z];
 
     const brakeZ=rear?.078:.071;
-    const rotorRadius=rear?.135:.150;
+    const rotorRadius=metroDimensions.brakeRadius[rear ? 'rear' : 'front'];
     const carrierRadius=rear?.096:.109;
     addBrakeRotor(mesh,rotorSteel,polar,carrierRadius,rotorRadius,brakeZ,rear);
     disc(x,height,brakeZ,.049,.010,enamel);
@@ -31,10 +33,15 @@ export function addBrakes({ helpers, materials, anchors, brakeFittings }) {
         .013,.0028,.003,machined);
       tooth.rotation.z=a;
     }
-    const caliper=[x-.087,height+(rear?.087:.110),.108];
+    const caliper=[x-(rear?.087:.127),height+(rear?.087:.062),.108];
     brakeFittings[rear ? 'rear' : 'front'] = [caliper[0]-.016,caliper[1]+.022,.117];
     bar([x-.053,height+.044,brakeZ],caliper,.012,enamel,.019);
-    box(...caliper,.044,.052,.026,panelInset).rotation.z=-.39;
+    const [cx,cy,cz]=caliper;
+    const outline=[[-.024,-.010],[-.020,-.025],[.010,-.031],[.024,-.013],
+      [.021,.018],[.008,.027],[-.010,.026],[-.026,.014]];
+    mesh(panelLoft(outline.map(([dx,dy])=>[cx+dx,cy+dy]).reverse(), [cx,cy],
+      [[.78,cz-.017],[1,cz-.009],[1,cz+.006],[.87,cz+.015],[0,cz+.016]],1,32),
+      casting,0,0,0);
     box(caliper[0]+.004,caliper[1]-.007,.117,.037,.042,.013,enamel).rotation.z=-.39;
     fixing('socket',[caliper[0]+.013,caliper[1]-.019,.124],sideNormal(1),.0036,machined);
     for(const [dx,dy] of rear ? [[0,0]] : [[-.009,-.012],[.011,.012]]){

@@ -1,3 +1,5 @@
+import { frontFenderModels, rearFenderModels, indicatorModels } from './accessoryOptions.js';
+import { bikeAnchors, metroDimensions } from '../model/bikeAnchors.js';
 import { rimModels, tireModels } from './runningGearModels.js';
 
 export const headlightModels = {
@@ -22,7 +24,7 @@ export const tailLightModels = {
 };
 
 export const mirrorModels = {
-  original:      {name:'Original Hunter 350', width:.102, height:.102, rise:.181, reach:.111},
+  original:      {name:'Original Hunter 350', width:.102, height:.102, rise:.181, reach:.091},
   touring:       {name:'Touring', width:.129, height:.107, rise:.201, reach:.124, depth:.023},
   barEndUp:      {name:'Bar End superior', width:.076, height:.076, rise:.064, reach:.048, end:true},
   barEndDown:    {name:'Bar End inferior', width:.074, height:.074, rise:-.073, reach:.045, end:true},
@@ -33,8 +35,14 @@ export const mirrorModels = {
   teardrop:      {name:'Gota', width:.129, height:.085, rise:.150, reach:.122}
 };
 
+const stockPlateAngle = -.28;
+const frontTireEnd = bikeAnchors.frontAxle[0] + metroDimensions.tireRadius.front;
+// The lower reflector is the rearmost component in the stock configuration.
+const stockPlateX = frontTireEnd - metroDimensions.length
+  + .0935*Math.abs(Math.sin(stockPlateAngle)) + .012*Math.cos(stockPlateAngle);
+
 export const plateMountModels = {
-  original: {name:'Original central', x:-1.031, y:.531, angle:-.28, railSpacing:.044},
+  original: {name:'Original central', x:stockPlateX, y:.531, angle:stockPlateAngle, railSpacing:.044},
   compact: {name:'Suporte compacto', x:-1.007, y:.584, angle:-.20, railSpacing:.035},
   low: {name:'Suporte baixo', x:-1.074, y:.481, angle:-.16, railSpacing:.048},
   sport: {name:'Suporte esportivo', x:-1.039, y:.567, angle:-.40, railSpacing:.027},
@@ -45,6 +53,10 @@ export const plateMountModels = {
 };
 
 export const modelParts = {
+  frontFender:{title:'Para-lama dianteiro',models:frontFenderModels},
+  rearFender:{title:'Para-lama traseiro',models:rearFenderModels},
+  frontIndicators:{title:'Setas dianteiras',models:indicatorModels},
+  rearIndicators:{title:'Setas traseiras',models:indicatorModels},
   tailLight: { title:'Lanterna traseira', models:tailLightModels },
   headlight: { title:'Farol dianteiro', models:headlightModels },
   mirrors: { title:'Retrovisores', models:mirrorModels },

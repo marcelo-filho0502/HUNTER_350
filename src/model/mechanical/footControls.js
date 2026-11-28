@@ -5,12 +5,10 @@ export function addRearsets(context) {
   const { bar, curve, fixing, sideNormal, sidePanel } = helpers;
   const { rubber, enamel, alloy, panelInset, gripRubber } = materials;
   for (const z of [-.118,.118]) {
-    curve([[-.31,.762,z*.77],[-.48,.775,z*.86],[-.65,.785,z*.81],[-.744,.769,z*.81]],.018,enamel);
-    bar([-.58,.786,z*.86],[-.631,.685,z*.60],.009,enamel);
-    curve([[-.48,.784,z],[-.59,.817,z*1.14],[-.72,.819,z*.99],[-.744,.769,z*.81]],.013,enamel);
-    bar([-.48,.775,z*.86],[-.48,.784,z],.011,enamel);
-    bar([-.62,.807,z*1.05],[-.73,.810,z*.95],.016,enamel,.013);
-    fixing('socket',[-.651,.797,z*1.06],sideNormal(Math.sign(z)),.006,alloy);
+    bar([-.58,.746,z*.85],[-.631,.685,z*.60],.009,enamel);
+    curve([[-.489,.753,z*.86],[-.525,.777,z*1.21],[-.605,.804,z*1.43],
+      [-.713,.81,z*1.23],[-.759,.789,z*.92],[-.756,.756,z*.68]],.012,enamel);
+    fixing('socket',[-.525,.777,z*1.29],sideNormal(Math.sign(z)),.006,alloy);
     addSideCover(context, z);
     const side=Math.sign(z);
     const bracket=[

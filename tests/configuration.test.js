@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { palette, factoryFinishes } from '../src/data/palette.js';
 import { defaultModels, modelParts, validModel } from '../src/data/modelParts.js';
-import { readFinishes, readModels, saveFinishes } from '../src/features/customization/configurationStorage.js';
+import { readFinishes, readModels, readAccessoryOptions, saveFinishes } from '../src/features/customization/configurationStorage.js';
 import { createCustomizationController } from '../src/features/customization/customizationController.js';
 
 const key = 'garagem350.finishes.v1';
@@ -22,9 +22,10 @@ function mockStorage(t, saved) {
 }
 
 test('acessórios mantêm os identificadores e as opções', () => {
-  assert.deepEqual(defaultModels, { tailLight: 'original', headlight: 'original', mirrors: 'original',
+  assert.deepEqual(defaultModels, { frontFender:'original', rearFender:'original',
+    frontIndicators:'original', rearIndicators:'original', tailLight: 'original', headlight: 'original', mirrors: 'original',
     wheels: 'original', tires: 'original', plate: 'original' });
-  assert.deepEqual(Object.values(modelParts).map(({models}) => Object.keys(models).length), [6, 9, 9, 5, 4, 6]);
+  assert.deepEqual(Object.values(modelParts).map(({models}) => Object.keys(models).length), [6, 6, 6, 6, 6, 9, 9, 5, 4, 6]);
   assert.equal(validModel('unknown', 'original'), false);
   assert.equal(validModel('headlight', 'toString'), false);
 });
@@ -66,4 +67,27 @@ test('personalização valida, salva e restaura cores e modelos', t => {
   });
   customize.reset();
   assert.deepEqual(stored(), { ...factoryFinishes, models: defaultModels });
+});
+
+test('quatro acessórios mantêm seleções e acabamentos independentes', t=>{
+  mockStorage(t,'{"models":{"plate":"sideLeft"}}');
+  const controller=createCustomizationController();
+  controller.attach({color(){},setModel(){},setAccessoryOptions(){}});
+  for (const part of ['frontFender','rearFender','frontIndicators','rearIndicators'])
+    assert.equal(controller.models[part],'original');
+  assert.ok(controller.setModel('frontFender','classicLong'));
+  assert.ok(controller.setModel('rearFender','cleanTail'));
+  assert.ok(controller.setModel('frontIndicators','sequentialLed'));
+  assert.ok(controller.setModel('rearIndicators','bulletLed'));
+  assert.ok(controller.setAccessoryOption('frontFender','finish','carbon'));
+  assert.ok(controller.setAccessoryOption('rearIndicators','lens','smoked'));
+  assert.equal(controller.setAccessoryOption('rearFender','lens','smoked'),false);
+  assert.deepEqual(readModels(),{...defaultModels,plate:'sideLeft',frontFender:'classicLong',
+    rearFender:'cleanTail',frontIndicators:'sequentialLed',rearIndicators:'bulletLed'});
+  assert.equal(readAccessoryOptions().frontFender.finish,'carbon');
+  assert.equal(readAccessoryOptions().rearFender.finish,'factory');
+  assert.equal(readAccessoryOptions().rearIndicators.lens,'smoked');
+  controller.reset();
+  assert.deepEqual(readModels(),defaultModels);
+  assert.equal(readAccessoryOptions().rearIndicators.lens,'factory');
 });

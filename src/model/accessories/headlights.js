@@ -44,6 +44,12 @@ export function createHeadlight(id, center, forkSpacing, materials) {
   annulus(front-.010,.985,.0045,rim);
   annulus(front-.007,.933,.0028,dark);
   if (traditional) {
+    // Stamped bulb shield sits in front of the fluted reflector.
+    if (id === 'original') {
+      dome(front-.025,.111,.008,.001,0,litRim);
+      for (const side of [-1,1])
+        bar([front-.040,y-.020,z+side*.013],[front-.030,y-.006,z+side*.010],.0018,litRim);
+    }
     surface((u,v)=>{
       const angle=v*2*Math.PI;
       const flutes=.004*Math.cos(angle*24)*u*(1-u);

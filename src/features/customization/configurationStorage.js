@@ -1,3 +1,4 @@
+import { normalizeAccessoryOptions } from '../../data/accessoryOptions.js';
 import { palette, factoryFinishes } from '../../data/palette.js';
 import { defaultModels, validModel } from '../../data/modelParts.js';
 
@@ -27,6 +28,12 @@ export function readModels() {
   return models;
 }
 
-export function saveFinishes(finishes, models = readModels()) {
-  localStorage.setItem(storageKey, JSON.stringify({...finishes, models}));
+export function readAccessoryOptions() {
+  try { return normalizeAccessoryOptions(JSON.parse(localStorage.getItem(storageKey))?.accessories); }
+  catch { return normalizeAccessoryOptions(); }
+}
+
+export function saveFinishes(finishes, models = readModels(), accessories = readAccessoryOptions()) {
+  const hasCustom=Object.values(accessories).some(options=>Object.values(options).some(id=>id!=='factory'));
+  localStorage.setItem(storageKey,JSON.stringify({...finishes,models,...(hasCustom?{accessories}:{})}));
 }

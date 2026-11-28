@@ -1,7 +1,7 @@
 import { ControlesCamera } from './ControlesCamera.js';
 import { createViewer } from '../../renderer/createViewer.js';
 
-export async function Palco3D(element, finishes, models) {
+export async function Palco3D(element, finishes, models, accessories) {
   const canvas = element.querySelector('canvas');
   const hint = element.querySelector('#drag-hint');
   const loading = element.querySelector('#loading');
@@ -16,7 +16,7 @@ export async function Palco3D(element, finishes, models) {
 
   try {
     const viewer = await createViewer(canvas, {
-      finishes, models,
+      finishes, models, accessories,
       signal: lifecycle.signal,
       onProgress: value => { progress.value = value; },
       onOrbit: () => controls.showPerspective(''),

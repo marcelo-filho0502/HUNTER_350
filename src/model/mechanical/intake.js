@@ -28,14 +28,14 @@ export function addAirbox({ helpers, materials }) {
   box(-.336,.727,.078,.081,.031,.060,enamel);
 }
 
-export function addIntake({ helpers, materials }) {
+export function addIntake({ helpers, materials, anchors }) {
   const { box, bar, disc } = helpers;
   const { rubber, enamel, casting, alloy, panelInset } = materials;
   // Intake boot ties the airbox to the throttle body behind the barrel.
   const intakeFront=[-.037,.609,-.006];
   bar(intakeJoint,[-.103,.617,-.010],.030,rubber,.027);
   bar([-.103,.617,-.010],intakeFront,.028,casting,.026);
-  bar([-.047,.610,-.007],[.016,.606,0],.027,rubber,.024);
+  bar([-.047,.610,-.007],anchors.intakePort,.027,rubber,.025);
   for(const x of [-.117,-.051])
     bar([x-.002,.613,-.008],[x+.002,.613,-.008],.029,alloy);
   disc(-.088,.613,.028,.015,.009,enamel);

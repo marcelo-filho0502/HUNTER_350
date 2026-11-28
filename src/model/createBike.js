@@ -14,7 +14,8 @@ import { addBrakes } from './mechanical/brakes.js';
 import { addTires } from './mechanical/tires.js';
 import { addPlateMount } from './accessories/plateMounts.js';
 import { addFrame } from './body/frame.js';
-import { addFenders } from './body/fenders.js';
+import { addFender, rearFenderMounts } from './body/fenders.js';
+import { addIndicators } from './accessories/indicators.js';
 import { addTank } from './body/tank.js';
 import { addSeat } from './body/seat.js';
 import { addRearsets, addRearBrakeControl, addFootControls } from './mechanical/footControls.js';
@@ -39,17 +40,16 @@ export function createBike() {
 
   addBrakes(context);
   addFrame(context);
-  const rearFender = addFenders(context);
   const logo = addTank(context);
   addSeat(context);
   addRearsets(context);
   addAirbox(context);
-  addUpperEngine({mesh,bar,fixing},{casting,caseCover,gasket,machined,alloy});
+  addUpperEngine(context);
   addLowerEngine({mesh,bar,fixing,decal},{casting,caseCover,gasket,machined,optical,alloy},drawWordmark);
   addIgnitionAndStarter(context);
   addIntake(context);
   addEngineMounts(context);
-  addExhaust({mesh,bar,fixing},{pipe:exhaustPipe,exhaust,shield:exhaustShield,gasket,alloy});
+  addExhaust({mesh,bar,fixing},{pipe:exhaustPipe,exhaust,shield:exhaustShield,gasket,alloy,machined},bikeAnchors.exhaustPort);
   addRearBrakeControl(context);
   addInstruments(context);
   const mirrorAnchors = addHandlebar(context);
@@ -58,9 +58,9 @@ export function createBike() {
   addFootControls(context);
   finishFork(context);
 
-  const buildGroup = build => (id, preview = false) => {
+  const buildGroup = build => (id, preview = false, options = {}) => {
     const group = new Group();
-    build({ ...context, helpers: createMeshHelpers(group, materials) }, id, preview);
+    build({ ...context, bike:group, helpers: createMeshHelpers(group, materials) }, id, preview, options);
     return group;
   };
   const finishes = { paint, logo, trim, seat, rim, shocks, shockBody, exhaust };
@@ -70,7 +70,12 @@ export function createBike() {
     buildModel: {
       wheels: buildGroup(addRims),
       tires: buildGroup(addTires),
-      plate: buildGroup((mount, id) => addPlateMount(mount, rearFender, id)),
+      plate: buildGroup((mount,id,_preview,options) =>
+        addPlateMount(mount,rearFenderMounts(bikeAnchors,options.rearFender),id)),
+      frontFender: buildGroup((mount,id,_preview,options)=>addFender(mount,id,options,false)),
+      rearFender: buildGroup((mount,id,_preview,options)=>addFender(mount,id,options,true)),
+      frontIndicators: buildGroup((mount,id,preview,options)=>addIndicators(mount,id,options,false,preview)),
+      rearIndicators: buildGroup((mount,id,preview,options)=>addIndicators(mount,id,options,true,preview)),
       tailLight: id => createTailLight(id,tailMount,optics),
       headlight: id => createHeadlight(id,headlamp,forkSpacing,{
         dark:enamel,chrome:machined,reflector:bright,lens:lensShell,optical,white:lensWhite

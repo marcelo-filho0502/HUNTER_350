@@ -33,6 +33,14 @@ A página carrega `src/main.js`. O build gera `dist/`.
 
 As coordenadas são em metros. X positivo aponta para a frente, Y positivo para cima e Z representa a largura. Um ponto usado por mais de um conjunto, como um eixo ou o centro do farol, deve vir de `bikeAnchors.js`. Pontos específicos de uma peça podem ficar no próprio módulo.
 
+### Geometria da Metro
+
+O modelo inicial já usava lofts para tanque, banco e cárter, bandas para aros e discos perfurados, e perfis separados para os acessórios. O entre-eixos já era de 1,370 m. Os raios das rodas usavam faixas com normais independentes e a corrente usava um tubo contínuo com pinos decorativos.
+
+A reconstrução usa a Metro da geração de lançamento com o grafismo Rebel Blue. O raio nominal dos pneus deriva do diâmetro do aro e da altura do flanco. As dimensões de 2,100 m de comprimento, 0,800 m de largura e 1,055 m de altura foram aplicadas à configuração original. A altura se refere ao conjunto sem retrovisores. A largura inclui os retrovisores originais e pode variar com o acessório escolhido. O catálogo foi usado também para comparar os perfis do tanque, do banco e do para-lama com os cubos alinhados. [Catálogo de lançamento da Royal Enfield](https://www.royalenfield.com/content/dam/royal-enfield/hunter-350/royal-enfield-hunter-350-technical-specifications-english.pdf)
+
+O tanque usa seções transversais e longitudinais interpoladas. Os dois acabamentos encontram-se na mesma fronteira da superfície, e a inscrição acompanha a curvatura com um pequeno afastamento na direção da normal. A corrente é construída com trechos tangentes às coroas e elos espaçados ao longo do percurso. As dimensões e os acabamentos compartilhados são cobertos por `tests/geometry.test.js`.
+
 Para adicionar uma peça fixa, escreva uma função de construção no conjunto adequado e chame-a em `createBike.js`. Por exemplo, uma carcaça pode usar `mesh(panelLoft(contorno, centro, anéis, lado), materials.trim, 0, 0, 0)`. Em `panelLoft`, cada anel informa a escala do contorno e a profundidade lateral. A tampa Hunter 350 mantém o emblema e o fecho ancorados à face.
 
 Para modificar um acabamento, ajuste `model/materials/bikeMaterials.js`. Uma peça editável deve compartilhar a instância correspondente em `materials`, como `trim` para tampas e para-lamas. Uma superfície fixa com textura ou rugosidade própria pode usar outro material do mesmo módulo.

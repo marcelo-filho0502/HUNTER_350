@@ -16,12 +16,12 @@ function ringPoint(center,up,side,radius,angle,width=1) {
   return center.map((p,i)=>p+radius*(Math.cos(angle)*up[i]+width*Math.sin(angle)*side[i]));
 }
 
-export function addExhaust({mesh,bar,fixing}, {pipe,exhaust,shield,gasket,alloy}) {
-  const port=[.173,.588,.058], bendStart=[.224,.585,.083], descent=[.295,.423,.146];
+export function addExhaust({mesh,bar,fixing}, {pipe,exhaust,shield,gasket,alloy,machined}, port) {
+  const bendStart=[.241,.591,.075], descent=[.295,.423,.146];
   const lowerFront=[.104,.174,.176], lowerRear=[-.134,.174,.176], inlet=[-.244,.215,.181];
   const path=[
     line(port,bendStart),
-    bezier(bendStart,[.276,.582,.108],[.316,.498,.134],descent),
+    bezier(bendStart,[.288,.586,.092],[.324,.500,.134],descent),
     bezier(descent,[.274,.348,.158],[.215,.174,.176],lowerFront),
     line(lowerFront,lowerRear),
     bezier(lowerRear,[-.184,.174,.176],[-.218,.204,.180],inlet)
@@ -33,9 +33,9 @@ export function addExhaust({mesh,bar,fixing}, {pipe,exhaust,shield,gasket,alloy}
     };
     mesh(new SurfaceGeometry(index===0||index===3?1:16,24,sample),pipe,0,0,0);
   }
-  bar(port,[.192,.587,.068],.029,pipe,.027);
-  fixing('flange',[.182,.563,.076],[.88,.17,.44],.006,alloy);
-  fixing('flange',[.181,.610,.077],[.88,.17,.44],.006,alloy);
+  bar(port,[.224,.593,.069],.030,pipe,.027);
+  fixing('flange',[.212,.571,.066],[.88,.17,.44],.006,alloy);
+  fixing('flange',[.211,.618,.066],[.88,.17,.44],.006,alloy);
 
   const end=[-.628,.353,.191];
   const axis=line(inlet,end);
@@ -50,7 +50,9 @@ export function addExhaust({mesh,bar,fixing}, {pipe,exhaust,shield,gasket,alloy}
   };
   profile(rings,exhaust, .90);
   // The outlet lip returns into the body. Its end is recessed along the same axis.
-  profile([[1,.044],[1.015,.040],[1.017,.033],[1.008,.027],[.92,.025]],exhaust,.90);
+  profile([[.998,.044],[1.013,.041],[1.016,.035],[1.011,.031]],machined,.90);
+  profile([[1.011,.031],[1.001,.027],[.92,.025]],pipe,.90);
+  profile([[.141,.046],[.151,.048],[.156,.0483],[.165,.0478]],exhaust,.90);
   profile([[.92,.025],[.885,.024],[.885,0]],gasket,.90);
   const screen=(u,v)=>{
     const t=.12+.70*u, arc=.60+1.70*v;

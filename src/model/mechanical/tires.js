@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, SurfaceGeometry, Vector3 } from '../../renderer/geometry.js';
 
+import { metroDimensions } from '../bikeAnchors.js';
 import { tireModels } from '../../data/runningGearModels.js';
 
 const turn = 2 * Math.PI;
@@ -12,12 +13,13 @@ export function addTires({ helpers, materials, anchors }, id, preview) {
 }
 
 function addTire({ mesh, curve, decal }, rubber, x, height, rear, model, preview) {
-  const halfWidth = rear ? .070 : .055;
+  const halfWidth = metroDimensions.tireWidth[rear ? 'rear' : 'front'] / 2;
+  const bead = metroDimensions.rimRadius;
   // Radius and signed half-width, from bead to bead over the tread.
   const { pitch, shoulder, fullness, channels, depth } = model;
   const halfProfile = [
     [height,0],[height-.0025,.35],[height-.011+shoulder,.74],
-    [height-.027+shoulder,.99],[height-.048,.96],[.228,.76],[.220,.52]
+    [height-.027+shoulder,.99],[height-.048,.96],[bead+.011,.76],[bead+.004,.52]
   ].map(([radius,width],i) => [radius, width*halfWidth*(i < 5 ? 1+fullness : 1)]);
   const profile = new CatmullRomCurve3([
     ...halfProfile.slice(1).reverse().map(([r,z])=>new Vector3(r,-z,0)),
@@ -31,14 +33,14 @@ function addTire({ mesh, curve, decal }, rubber, x, height, rear, model, preview
     for (const [start,end,offset,sweep,bend,width,strength] of channels) {
       const path = phase + offset + side*(sweep + side*bend);
       const cut = clamp((width-Math.abs(Math.sin(Math.PI*path)))*9);
-      const envelope = clamp((side-start)*30) * clamp((end-side)*30);
+      const envelope = clamp((side-start)*30) * clamp((end-side)*30) * clamp(side*30);
       relief = Math.max(relief,cut*envelope*strength);
     }
     return depth*relief;
   };
   function point(u, v, relief = 0, tread = true) {
     const [r,z] = profile.at(v);
-    const radius = r + relief - (tread ? grooves(u,v) : 0);
+    const radius = Math.min(height,r) + relief - (tread ? grooves(u,v) : 0);
     const angle = u * turn;
     return [x+radius*Math.cos(angle),height+radius*Math.sin(angle),z];
   }
