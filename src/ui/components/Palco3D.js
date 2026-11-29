@@ -1,13 +1,13 @@
 import { ControlesCamera } from './ControlesCamera.js';
 import { createViewer } from '../../renderer/createViewer.js';
 
-export async function Palco3D(element, finishes, models, accessories) {
+export async function Palco3D(element, finishes, models, accessories, motorcycle) {
   const canvas = element.querySelector('canvas');
   const hint = element.querySelector('#drag-hint');
   const loading = element.querySelector('#loading');
   const progress = element.querySelector('progress');
   const recovery = element.querySelector('#environment-recovery');
-  const controls = ControlesCamera(element);
+  const controls = ControlesCamera(element,motorcycle);
   element.append(controls.element);
   const lifecycle = new AbortController();
   window.addEventListener('pagehide', event => {
@@ -16,7 +16,7 @@ export async function Palco3D(element, finishes, models, accessories) {
 
   try {
     const viewer = await createViewer(canvas, {
-      finishes, models, accessories,
+      motorcycleId:motorcycle.id, finishes, models, accessories,
       signal: lifecycle.signal,
       onProgress: value => { progress.value = value; },
       onOrbit: () => controls.showPerspective(''),
@@ -30,7 +30,7 @@ export async function Palco3D(element, finishes, models, accessories) {
     controls.enable(viewer, lifecycle.signal);
     canvas.tabIndex = 0;
     hint.hidden = false;
-    return viewer;
+    return {viewer,controls};
   } catch (error) {
     if (!lifecycle.signal.aborted) {
       element.querySelector('#viewer-error').hidden = false;

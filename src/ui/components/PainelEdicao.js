@@ -180,6 +180,7 @@ export function PainelEdicao(element, customization) {
   };
 
   return {
+    dispose() { clearTimeout(noticeTimer); sheet.close(false); sheet.element.remove(); },
     enable(createThumbnail) { thumbnail = createThumbnail; controls.disabled = false; },
     restore() {
       customization.reset();

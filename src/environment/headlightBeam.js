@@ -3,8 +3,7 @@ import { headlightProfiles } from '../data/headlightProfiles.js';
 
 export const maxEmitters = 4;
 
-export function headlightBeam(id, origin, sources) {
-  const profile = headlightProfiles[id];
+export function headlightBeam(id, origin, sources, profile = headlightProfiles[id]) {
   const {pitch, weights, splay=0} = profile;
   const direction = unit([1,-pitch,0]);
   const emitters = sources.map((source,i)=>({

@@ -23,9 +23,9 @@ export function ModelosPeca(part, options, onSelect) {
     select(active) {
       for (const [id,button] of cards) button.setAttribute('aria-pressed', String(id === active));
     },
-    addThumbnails(create) {
+    addThumbnails(create, includeConcepts=false) {
       if (hasThumbnails) return;
-      for (const [id,button] of cards) if (!options[id].concept) button.prepend(create(id));
+      for (const [id,button] of cards) if (includeConcepts || !options[id].concept) button.prepend(create(id));
       hasThumbnails = true;
     }
   };

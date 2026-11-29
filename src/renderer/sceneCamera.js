@@ -8,7 +8,7 @@ const framePoints = [
   [.46,1.26,-.40], [.46,1.26,.40]
 ];
 
-export function sceneCamera(camera, aspect, current, previous, mix=1) {
+export function sceneCamera(camera, aspect, current, previous, mix=1, bikeBounds) {
   const fit = Math.max(2.20, camera.frameWidth/aspect);
   const requested = (fit*(1-camera.cockpit)+.74*camera.cockpit)/camera.zoom;
   const radius = Math.min(current.radius ?? 18,previous?.radius ?? 18);
@@ -48,7 +48,11 @@ export function sceneCamera(camera, aspect, current, previous, mix=1) {
   const garageFraming = (current.bounds ? mix : 0)+(previous?.bounds ? 1-mix : 0);
   if (garageFraming && camera.zoom<=1.10 && !camera.cockpit && Math.hypot(camera.x,camera.z)<.01) {
     let limit = focal;
-    for (const point of framePoints) {
+    const points=bikeBounds
+      ? [bikeBounds[0],bikeBounds[3]].flatMap(x=>[bikeBounds[1],bikeBounds[4]].flatMap(y=>
+        [bikeBounds[2],bikeBounds[5]].map(z=>[x,y,z])))
+      : framePoints;
+    for (const point of points) {
       const delta = sub(point,eye);
       const vertical = Math.abs(dot(delta,up));
       const depth = dot(delta,forward);
@@ -56,5 +60,5 @@ export function sceneCamera(camera, aspect, current, previous, mix=1) {
     }
     focal += (limit-focal)*garageFraming;
   }
-  return {eye,forward,right,up,focal};
+  return {eye,forward,right,up,focal,distance};
 }

@@ -56,6 +56,25 @@ export function createMeshBuffers(gl, resources) {
     });
     return {solids, decals, translucent, bounds};
   }
+  function wireframe(parts) {
+    const visible=parts.filter(part=>!part.mat.map && !part.mat.hidden);
+    const count=visible.reduce((sum,part)=>sum+part.geo.data.length/4,0);
+    const data=new Float32Array(count*3);
+    let cursor=0;
+    for(const part of visible) {
+      const vertices=transform(part);
+      for(let i=0;i<vertices.length;i+=24) {
+        for(const vertex of [0,8,8,16,16,0]) {
+          data[cursor++]=vertices[i+vertex];
+          data[cursor++]=vertices[i+vertex+1];
+          data[cursor++]=vertices[i+vertex+2];
+        }
+      }
+    }
+    const item=upload(data,null);
+    Object.assign(item,{count,lines:true});
+    return {solids:[item],decals:[],translucent:[]};
+  }
   function release({ solids, decals, translucent }) {
     for (const { buffer } of [...solids, ...decals, ...translucent]) {
       const index = resources.findIndex(item => item.buffer === buffer);
@@ -65,5 +84,5 @@ export function createMeshBuffers(gl, resources) {
       if (item.texture) gl.deleteTexture(item.texture);
     }
   }
-  return { upload, batch, release };
+  return { upload, batch, release, wireframe };
 }

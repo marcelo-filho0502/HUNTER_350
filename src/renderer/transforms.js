@@ -17,12 +17,17 @@ export function transform(part) {
   const positionAxes=basis.map((column,i)=>column.map(value=>value*scale[i]));
   const normalAxes=basis.map((column,i)=>column.map(value=>value/scale[i]));
   const input=part.geo.data, result=new Float32Array(input.length);
+  const scaled=x!==1 || y!==1 || z!==1;
   for(let i=0;i<input.length;i+=8){
     for(let j=0;j<3;j++){
       result[i+j]=input[i]*positionAxes[0][j]+input[i+1]*positionAxes[1][j]
         +input[i+2]*positionAxes[2][j]+offset[j];
       result[i+3+j]=input[i+3]*normalAxes[0][j]+input[i+4]*normalAxes[1][j]
         +input[i+5]*normalAxes[2][j];
+    }
+    if(scaled) {
+      const magnitude=Math.hypot(result[i+3],result[i+4],result[i+5])||1;
+      for(let j=3;j<6;j++) result[i+j]/=magnitude;
     }
     result[i+6]=input[i+6];
     result[i+7]=input[i+7];

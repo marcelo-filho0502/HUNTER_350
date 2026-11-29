@@ -1,6 +1,6 @@
 import { cross, unit, dot } from '../../renderer/geometry.js';
 
-export function modelThumbnail(group, transform, direction) {
+export function modelThumbnail(group, transform, direction, triangleBudget = Infinity) {
   const canvas = document.createElement('canvas');
   canvas.width = 144;
   canvas.height = 66;
@@ -10,9 +10,11 @@ export function modelThumbnail(group, transform, direction) {
   const light = unit([.37,.8,.43]);
   const triangles = [];
   let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+  const total=group.children.reduce((sum,part)=>sum+part.geo.data.length/24,0);
+  const stride=Math.max(1,Math.ceil(total/triangleBudget));
   for (const part of group.children) {
     const data = transform(part);
-    for (let i=0; i<data.length; i+=24) {
+    for (let i=0; i<data.length; i+=24*stride) {
       const normal = unit(Array.from(data.subarray(i+3,i+6)));
       if (dot(front,normal)<-.12) continue;
       const points = [i,i+8,i+16].map(j=>{

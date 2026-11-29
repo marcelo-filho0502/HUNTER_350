@@ -6,7 +6,8 @@ export const environmentCatalog = {
 export const graphicQuality = {
   low: { name:'Baixa', pixels:420000, volume:.34, detail:.35, blurScale:.36 },
   balanced: { name:'Equilibrada', pixels:850000, volume:.67, detail:.78, blurScale:.50 },
-  high: { name:'Alta', pixels:1700000, volume:1, detail:1, blurScale:.50 }
+  high: { name:'Alta', pixels:1700000, volume:1, detail:1, blurScale:.50 },
+  ultra: { name:'Ultra', pixels:2400000, volume:1, detail:1, blurScale:.55 }
 };
 
 export const focusModes = {

@@ -1,20 +1,16 @@
 import { ControlesIluminacao } from './ControlesIluminacao.js';
 import { EnvironmentSelector } from './EnvironmentSelector.js';
-import { cameraGroups, cameraViews, defaultFov } from '../../features/camera/cameraPresets.js';
+import { defaultFov } from '../../features/camera/cameraPresets.js';
 import { icon, iconButton } from './Icon.js';
 
-export function ControlesCamera(stage) {
+export function ControlesCamera(stage, motorcycle) {
+  let current=motorcycle;
   const element = document.createElement('fieldset');
   element.className = 'camera-controls';
   element.disabled = true;
   element.setAttribute('aria-label','Controles da visualização');
   element.innerHTML = `
     <select class="camera-perspective" aria-label="Perspectiva">
-      <option value="" disabled>Vista livre</option>
-      ${cameraGroups.map(([label,views])=>`<optgroup label="${label}">
-        ${Object.entries(views).filter(([id])=>id!=='lightTest').map(([id,[name]])=>`<option value="${id}">${name}</option>`).join('')}
-      </optgroup>`).join('')}
-      <optgroup label="Iluminação"><option value="lightTest">Teste do farol</option></optgroup>
     </select>
     ${iconButton('pause','Rotação automática','data-camera="orbit" aria-pressed="true"')}
     ${iconButton('settings','Ajustes da câmera e do estúdio','popovertarget="viewer-settings"')}
@@ -27,6 +23,25 @@ export function ControlesCamera(stage) {
         ${iconButton('plus','Aproximar','data-camera="closer"')}
         ${iconButton('reset','Restaurar câmera','data-camera="reset"')}
       </div>
+      <div class="inspection-controls" hidden>
+        <label>Inspeção <select aria-label="Inspeção">
+          <option value="normal">Materiais</option>
+          <option value="clay">Clay</option>
+          <option value="zebra">Zebra</option>
+          <option value="wireframe">Wireframe</option>
+          <option value="normals">Normais</option>
+          <option value="anchors">Âncoras de montagem</option>
+          <option value="neutral">Estúdio neutro</option>
+          <option value="mechanical">Sem carenagens</option>
+        </select></label>
+        <label><input type="checkbox" data-ortho> Projeção ortográfica</label>
+        <label data-dashboard><input type="checkbox"> Painel LCD</label>
+        <label data-tail>Lanterna <select aria-label="Demonstração da lanterna">
+          <option value="off">Desligada</option>
+          <option value="position">Luz de posição</option>
+          <option value="brake">Luz de freio</option>
+        </select></label>
+      </div>
       <p class="viewer-notice" role="status"></p>
     </div>`;
   let viewer;
@@ -38,7 +53,40 @@ export function ControlesCamera(stage) {
   const fov = get('#fov');
   const settings = get('#viewer-settings');
   const notice = get('.viewer-notice');
-  perspective.value = 'studio';
+  const inspectionPanel=get('.inspection-controls');
+  const inspection=inspectionPanel.querySelector('select');
+  const ortho=get('[data-ortho]');
+  const dashboard=get('[data-dashboard] input');
+  const tail=get('[data-tail] select');
+  dashboard.onchange=()=>viewer.setDashboard(dashboard.checked);
+  tail.onchange=()=>viewer.setTailDemo(tail.value);
+  function setMotorcycle(descriptor) {
+    current=descriptor;
+    const groups=current.cameraGroups.map(([label,views])=>{
+      const group=document.createElement('optgroup');
+      group.label=label;
+      group.append(...Object.entries(views).filter(([id])=>id!=='lightTest').map(([id,[label]])=>new Option(label,id)));
+      return group;
+    });
+    const free=new Option('Vista livre','');
+    free.disabled=true;
+    const lamps=document.createElement('optgroup');
+    lamps.label='Iluminação';
+    lamps.append(new Option('Teste do farol','lightTest'));
+    perspective.replaceChildren(free,...groups,lamps);
+    perspective.value='studio';
+    inspectionPanel.hidden=!current.hiddenForInspection;
+    inspection.value='normal';
+    ortho.checked=false;
+    dashboard.closest('label').hidden=!current.demonstrations?.dashboard;
+    dashboard.checked=false;
+    tail.closest('label').hidden=!current.demonstrations?.tail;
+    tail.value='off';
+    preferredFov=defaultFov;
+    showFov(defaultFov);
+  }
+  inspection.onchange=ortho.onchange=()=>viewer.setInspection(inspection.value,ortho.checked);
+  setMotorcycle(current);
   const environments = EnvironmentSelector();
   orbit.after(ControlesIluminacao(enabled=>viewer.setHeadlight(enabled)),environments.trigger);
   element.append(environments.element);
@@ -50,7 +98,7 @@ export function ControlesCamera(stage) {
   perspective.onchange = () => {
     const id = perspective.value;
     if (!id) return;
-    const effective = cameraViews[id][1]?.fov ?? preferredFov;
+    const effective = current.cameraViews[id][1]?.fov ?? preferredFov;
     viewer.setPerspective(id,effective);
     showFov(effective);
   };
@@ -95,7 +143,7 @@ export function ControlesCamera(stage) {
   };
 
   return {
-    element,
+    element,setMotorcycle,
     showPerspective: id => { perspective.value = id; },
     enable(instance,signal) {
       viewer = instance;

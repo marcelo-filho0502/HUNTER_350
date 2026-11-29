@@ -13,6 +13,7 @@ attribute vec3 position, normal;
 attribute vec2 uv;
 uniform vec3 eye, right, up, forward;
 uniform vec2 lens;
+uniform float parallelScale;
 uniform vec3 lampPosition, lampDirection, lightSource;
 uniform float mode, clock, pixelRatio, focusStrength;
 uniform vec2 focusRange;
@@ -34,6 +35,9 @@ void main(){
   vec3 delta=point-eye;
   float z=dot(delta, forward);
   gl_Position=vec4(dot(delta,right)*lens.x,dot(delta,up)*lens.y,1.002*z-.10,z);
+  if (parallelScale>.01){
+    gl_Position=vec4(gl_Position.xy/parallelScale,z*.05-.99,1.);
+  }
   dustDefocus=focusStrength*smoothstep(.2,3.8,z-focusRange.y);
   gl_PointSize=clamp(pixelRatio*(1.16+uv.x*.98)/max(.86,z*.53),1.,2.4*pixelRatio)+2.4*pixelRatio*dustDefocus;
   n=normal; p=point; tex=uv;
@@ -41,6 +45,7 @@ void main(){
 const fragment = `
 ${precision}
 uniform vec3 color, eye;
+uniform float inspection;
 uniform float gloss, metal, mode, pattern, clearcoat, opacity, mirror, emissive;
 uniform float opticalTint, opticalPrisms, cinematic, contactDepth;
 uniform vec3 detail, lightSource;
@@ -189,6 +194,22 @@ void main(){
     return;
   }
   vec3 N=normalize(n), V=normalize(eye-p);
+  if (inspection>.5){
+    float diffuse=max(0.,dot(N,normalize(vec3(.44,.79,.42))));
+    float fill=max(0.,dot(N,normalize(vec3(-.42,.32,-.73))));
+    if (inspection>3.5){
+      gl_FragColor=vec4(.065,.075,.085,1.);
+    } else if (inspection>2.5){
+      gl_FragColor=vec4(N*.5+.5,1.);
+    } else if (inspection>1.5){
+      vec3 reflection=reflect(-V,N);
+      float stripe=.5+.5*sin(29.*dot(reflection,normalize(vec3(.12,.94,.32))));
+      gl_FragColor=vec4(vec3(mix(.09,.88,smoothstep(.40,.60,stripe))),1.);
+    } else {
+      gl_FragColor=vec4(vec3(.34+.30*diffuse+.16*fill),1.);
+    }
+    return;
+  }
   float viewAngle=clamp(dot(N,V),0.,1.);
   if(opacity<.999){
     float fresnel=.04+.96*pow(1.-viewAngle,4.);

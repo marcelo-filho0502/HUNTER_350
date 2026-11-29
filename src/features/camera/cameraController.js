@@ -2,13 +2,14 @@ import { sub } from '../../renderer/geometry.js';
 import { defaultModels } from '../../data/modelParts.js';
 import { defaultFov, studioAngle, partViews } from './cameraPresets.js';
 
-export function createCameraController({ canvas, motion, options, render, onInteract, onOrbit }) {
+export function createCameraController({ canvas, motion, options, render, onInteract, onOrbit, getMotorcycle = () => ({partViews,defaultModels}) }) {
   const pointers = new Map();
   const initial = {
     azimuth: studioAngle[0], elevation: studioAngle[1],
     zoom: 1, height: .625, x: 0, z: 0, eyeFloor: -10, cockpit: 0, hold: 0, frameWidth: 4.53, fov: defaultFov
   };
-  const camera = { ...initial };
+  const currentInitial = () => ({...initial,...getMotorcycle().initialCamera});
+  const camera = currentInitial();
   const target = { ...camera };
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const smoothstep = value => {
@@ -142,14 +143,15 @@ export function createCameraController({ canvas, motion, options, render, onInte
   return {
     camera, update, interact,
     focusPart(part, override) {
-      const view = { ...partViews[part], ...override };
-      if ('azimuth' in view && !Object.hasOwn(defaultModels,part) && Math.cos(camera.azimuth)<0)
+      const descriptor=getMotorcycle();
+      const view = { ...descriptor.partViews[part], ...override };
+      if ('azimuth' in view && !descriptor.initialCamera && !Object.hasOwn(descriptor.defaultModels,part) && Math.cos(camera.azimuth)<0)
         view.azimuth = Math.PI-view.azimuth;
       onOrbit();
-      transition({ ...initial, azimuth:camera.azimuth,elevation:camera.elevation,fov:target.fov,...view });
+      transition({ ...currentInitial(), azimuth:camera.azimuth,elevation:camera.elevation,fov:target.fov,...view });
     },
     setView(azimuth,elevation) {
-      transition({ ...initial, fov:target.fov, ...(typeof azimuth === 'number' ? {azimuth,elevation} : azimuth) });
+      transition({ ...currentInitial(), fov:target.fov, ...(typeof azimuth === 'number' ? {azimuth,elevation} : azimuth) });
     },
     setAutoOrbit(enabled) {
       if (enabled === autoOrbit) return;
@@ -164,6 +166,6 @@ export function createCameraController({ canvas, motion, options, render, onInte
       render();
     },
     zoom,
-    reset() { transition(initial); }
+    reset() { transition(currentInitial()); }
   };
 }

@@ -7,7 +7,7 @@ export function createSceneRenderer(gl, program, canvas, channels) {
   const attributes = ['position', 'normal', 'uv'].map(name => gl.getAttribLocation(program, name));
   for (const location of attributes) gl.enableVertexAttribArray(location);
   const uniforms = Object.fromEntries(
-    ['eye', 'up', 'right', 'forward', 'lens', 'color', 'gloss', 'metal', 'mode', 'pattern', 'detail', 'clearcoat', 'opacity', 'mirror', 'emissive', 'opticalTint', 'opticalPrisms', 'contactDepth', 'lightSource', 'cinematic', 'clock', 'pixelRatio', 'lampPosition', 'lampDirection', 'lampColor', 'lampShape', 'lampLevel', 'lampResponse', 'lampPower', 'lampPattern', 'lampMix', 'lampEmitters[0]', 'lampYaw', 'studio', 'previousStudio', 'sceneTint', 'sceneFill', 'sceneSky', 'sceneLight', 'sceneAmbient', 'sceneExposure', 'sceneShadow', 'sceneVolume', 'sceneFog', 'reflectionMix', 'sceneDissolve',  'qualityDetail','sceneDust','sceneHeadAir','sceneBounds','architectureAmbient','architectureWindow','scenePass','depthLimit','focusRange','focusStrength','workLight','sceneryContacts[0]']
+    ['eye', 'up', 'right', 'forward', 'lens', 'parallelScale', 'inspection', 'color', 'gloss', 'metal', 'mode', 'pattern', 'detail', 'clearcoat', 'opacity', 'mirror', 'emissive', 'opticalTint', 'opticalPrisms', 'contactDepth', 'lightSource', 'cinematic', 'clock', 'pixelRatio', 'lampPosition', 'lampDirection', 'lampColor', 'lampShape', 'lampLevel', 'lampResponse', 'lampPower', 'lampPattern', 'lampMix', 'lampEmitters[0]', 'lampYaw', 'studio', 'previousStudio', 'sceneTint', 'sceneFill', 'sceneSky', 'sceneLight', 'sceneAmbient', 'sceneExposure', 'sceneShadow', 'sceneVolume', 'sceneFog', 'reflectionMix', 'sceneDissolve',  'qualityDetail','sceneDust','sceneHeadAir','sceneBounds','architectureAmbient','architectureWindow','scenePass','depthLimit','focusRange','focusStrength','workLight','sceneryContacts[0]']
       .map(name => [name, gl.getUniformLocation(program, name)])
   );
   gl.uniform1f(uniforms.depthLimit,depthLimit);
@@ -35,7 +35,9 @@ export function createSceneRenderer(gl, program, canvas, channels) {
     })) gl.uniform1f(uniforms[name],value);
   }
 
-  function drawScene({ camera, bikeBounds, focus, windowDust, environment, quality, opaque, overlays, transparent, beam, dust, sceneStart, now, reducedMotion, lamp, lampLevel, lampAir }) {
+  function drawScene({ camera, bikeBounds, inspection, orthographic, useVehicleBounds, focus, windowDust, environment, quality, wire, opaque, overlays, transparent, beam, dust, sceneStart, now, reducedMotion, lamp, lampLevel, lampAir }) {
+    const analyzing=['clay','zebra','normals','wireframe'].includes(inspection);
+    const neutral=inspection!=='normal';
     const {previous,target,mix} = environment;
     const current = target.profile, old = previous?.profile;
     const ratio = Math.min(devicePixelRatio || 1, 2,
@@ -45,11 +47,13 @@ export function createSceneRenderer(gl, program, canvas, channels) {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     gl.viewport(0, 0, width, height);
-    const background = old ? current.sky.map((v,i)=>lerp(old.sky[i],v,mix)) : current.sky;
+    const background = neutral?[.48,.49,.51]:old ? current.sky.map((v,i)=>lerp(old.sky[i],v,mix)) : current.sky;
     gl.clearColor(...background,1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const {eye,forward,right,up,focal} = sceneCamera(camera,width/height,current,old,mix);
+    const {eye,forward,right,up,focal,distance} = sceneCamera(camera,width/height,neutral?{cameraFloor:-10}:current,neutral?null:old,neutral?1:mix,useVehicleBounds?bikeBounds:undefined);
+    gl.uniform1f(uniforms.parallelScale,orthographic?Math.max(.2,distance):0);
+    gl.uniform1f(uniforms.inspection,0);
     for (const [name,value] of Object.entries({eye,forward,right,up}))
       gl.uniform3fv(uniforms[name],value);
     gl.uniform2f(uniforms.lens,focal*height/width,focal);
@@ -91,7 +95,7 @@ export function createSceneRenderer(gl, program, canvas, channels) {
     }
 
     const strength = focus*((current.depthOfField ? mix : 0)+(old?.depthOfField ? 1-mix : 0));
-    const defocus = strength>.005 && depthOfField.begin(width,height,quality.blurScale);
+    const defocus = !orthographic && !neutral && strength>.005 && depthOfField.begin(width,height,quality.blurScale);
     if (defocus) {
       const range=focusDepth(bikeBounds,eye,forward);
       gl.clearColor(...background,1);
@@ -107,7 +111,7 @@ export function createSceneRenderer(gl, program, canvas, channels) {
       drawScenery(2);
       gl.colorMask(true,true,true,true);
       gl.uniform2fv(uniforms.focusRange,range);
-    } else {
+    } else if(!neutral) {
       drawScenery(0);
     }
     gl.uniform1f(uniforms.focusStrength,defocus ? strength : 0);
@@ -119,26 +123,37 @@ export function createSceneRenderer(gl, program, canvas, channels) {
       for(const field of ['tint','fill','key'])
         blended[field]=current[field].map((v,i)=>lerp(old[field][i],v,mix));
     }
-    lighting({...blended,volume:blended.volume*quality.volume,headAir:blended.headAir*quality.volume});
+    const profile=neutral?{...blended,tint:[1,1,1],fill:[.80,.80,.80],key:[1.6,2.7,2.4],
+      ambient:.64,light:1.16,volume:0,headAir:0,dust:0,fog:0}:blended;
+    lighting({...profile,volume:profile.volume*quality.volume,headAir:profile.headAir*quality.volume});
+    gl.uniform1f(uniforms.inspection,inspection==='clay'||wire?1:inspection==='zebra'?2:inspection==='normals'?3:0);
     for(const item of opaque) drawItem(item);
-    for(const item of overlays) drawItem(item);
+    if(wire) {
+      gl.uniform1f(uniforms.inspection,4);
+      gl.depthFunc(gl.LEQUAL);
+      drawItem(wire);
+      gl.depthFunc(gl.LESS);
+    }
+    if (!analyzing) for(const item of overlays) drawItem(item);
     if(lampLevel>0 && blended.headAir>.01) drawItem(lampAir);
-    for(const item of transparentOrder) drawItem(item);
-    if(blended.volume>.01) drawItem(beam);
-    if(blended.dust>.01) drawItem(dust,4,Math.max(1,Math.round(dust.count*quality.detail)));
-    if (windowDust && blended.aperture)
+    if(!wire) for(const item of transparentOrder) drawItem(item);
+    gl.uniform1f(uniforms.inspection,0);
+    if(profile.volume>.01) drawItem(beam);
+    if(profile.dust>.01) drawItem(dust,4,Math.max(1,Math.round(dust.count*quality.detail)));
+    if (!neutral && windowDust && profile.aperture)
       drawItem(windowDust,4,Math.max(1,Math.round(windowDust.count*quality.detail)));
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
     function drawItem(item,mode=item.mode,count=item.count) {
+      if (item.mat?.hidden) return;
       const alpha = (mode !== 0 && mode !== 7) || Boolean(item.center);
-      if (alpha) gl.enable(gl.BLEND);
+      if (alpha && !analyzing) gl.enable(gl.BLEND);
       else gl.disable(gl.BLEND);
-      gl.depthMask(!alpha);
+      gl.depthMask(!alpha || analyzing);
       gl.bindBuffer(gl.ARRAY_BUFFER, item.buffer);
       attributes.forEach((attr, index) =>
-        gl.vertexAttribPointer(attr, index === 2 ? 2 : 3, gl.FLOAT, false, 32, index * 12));
+        gl.vertexAttribPointer(attr,index===2?2:3,gl.FLOAT,false,item.lines?12:32,item.lines?0:index*12));
       gl.uniform1f(uniforms.mode,mode);
       if (item.mat) {
         gl.uniform3fv(uniforms.color, channels(item.mat.color.value).map(channel => channel / 255));
@@ -157,7 +172,7 @@ export function createSceneRenderer(gl, program, canvas, channels) {
         gl.uniform1f(uniforms.contactDepth, item.mat.contact ?? 0);
       }
       if (item.texture) gl.bindTexture(gl.TEXTURE_2D, item.texture);
-      gl.drawArrays(mode===4?gl.POINTS:gl.TRIANGLES,0,count);
+      gl.drawArrays(item.lines?gl.LINES:mode===4?gl.POINTS:gl.TRIANGLES,0,count);
     }
   };
   drawScene.dispose=depthOfField.dispose;

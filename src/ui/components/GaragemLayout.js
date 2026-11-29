@@ -2,7 +2,7 @@ import { Especificacoes } from './Especificacoes.js';
 import { Legislacao } from './Legislacao.js';
 import { icon, iconButton } from './Icon.js';
 
-export function GaragemLayout({stage, editor, onReset}) {
+export function GaragemLayout({stage, editor, onReset, selector}) {
   const studio = stage.closest('.studio');
   const top = studio.querySelector('.top');
   top.innerHTML = `
@@ -10,8 +10,9 @@ export function GaragemLayout({stage, editor, onReset}) {
     <div class="top-actions">
       ${iconButton('info','Especificações e legislação','data-info')}
       ${iconButton('reset','Restaurar configuração original','data-restore disabled')}
-      <button type="button" class="presentation" aria-pressed="false">${icon('panel')}<span>Modo apresentação</span></button>
+      <button type="button" class="presentation" aria-label="Modo apresentação" title="Modo apresentação" aria-pressed="false">${icon('panel')}<span>Modo apresentação</span></button>
     </div>`;
+  top.querySelector('.brand').after(selector);
   const infoTrigger = top.querySelector('[data-info]');
   const resetTrigger = top.querySelector('[data-restore]');
   const presentation = top.querySelector('.presentation');
@@ -23,7 +24,14 @@ export function GaragemLayout({stage, editor, onReset}) {
   info.setAttribute('aria-labelledby','info-title');
   info.innerHTML = `<header class="dialog-heading"><h2 id="info-title">Sobre a Hunter 350</h2>
     <form method="dialog">${iconButton('close','Fechar informações').replace('type="button"','type="submit"')}</form></header>`;
-  info.append(Especificacoes(),Legislacao());
+  const contentInfo=document.createElement('div');
+  info.append(contentInfo);
+  function setMotorcycle(motorcycle) {
+    info.querySelector('h2').textContent=`Sobre a ${motorcycle.name}`;
+    infoTrigger.title=motorcycle.legislation?'Especificações e legislação':'Especificações';
+    infoTrigger.setAttribute('aria-label',infoTrigger.title);
+    contentInfo.replaceChildren(Especificacoes(motorcycle.specifications),...(motorcycle.legislation?[Legislacao()]:[]));
+  }
 
   const confirm = document.createElement('dialog');
   confirm.setAttribute('aria-labelledby','reset-title');
@@ -50,7 +58,7 @@ export function GaragemLayout({stage, editor, onReset}) {
     ${iconButton('up','Expandir gaveta','data-size="expanded" aria-pressed="false"')}
   </div>`;
   editor.prepend(sheet);
-  const content = editor.querySelector('.editor-body');
+  const content = editor.querySelector('[data-editor-content]');
   function update() {
     const showing = presentation.getAttribute('aria-pressed') !== 'true';
     studio.dataset.sheet = state;
@@ -74,10 +82,11 @@ export function GaragemLayout({stage, editor, onReset}) {
     const label = enabled ? 'Voltar à edição' : 'Modo apresentação';
     presentation.querySelector('span').textContent = label;
     presentation.setAttribute('aria-label',label);
+    presentation.title=label;
     if (!enabled && state === 'closed') state = 'middle';
     update();
   };
   narrow.addEventListener('change',update);
   update();
-  return { enable() { resetTrigger.disabled = false; } };
+  return { setMotorcycle, enable() { resetTrigger.disabled = false; } };
 }

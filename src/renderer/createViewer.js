@@ -1,24 +1,34 @@
 import { indicatorLevel } from '../features/lighting/indicatorDemo.js';
-import { cameraViews, plateView } from '../features/camera/cameraPresets.js';
 import { headlightBeam } from '../environment/headlightBeam.js';
 import { createHeadlightController } from '../features/lighting/headlightController.js';
 import { createEnvironmentManager } from '../environment/environmentManager.js';
 import { environmentCatalog, focusModes, graphicQuality } from '../data/environmentCatalog.js';
 import { readViewPreferences, saveViewPreferences } from '../features/customization/viewPreferences.js';
 import { atmosphereGeometry } from '../environment/atmosphere.js';
-import { defaultModels, validModel, plateMountModels } from '../data/modelParts.js';
 import { modelThumbnail } from '../features/customization/modelThumbnail.js';
+import { defaultFov } from '../features/camera/cameraPresets.js';
 import { createCameraController } from '../features/camera/cameraController.js';
-import { createBike } from '../model/createBike.js';
+import { createMotorcycle, getMotorcycle, defaultMotorcycle, validMotorcycleModel } from '../data/motorcycleCatalog.js';
 import { transform } from './transforms.js';
 import { createWebGLResources } from './webglResources.js';
 import { createMeshBuffers } from './meshBuffers.js';
 import { createSceneRenderer } from './sceneRenderer.js';
 
 const channels = value => [value >> 16, (value >> 8) & 255, value & 255];
-const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const rgbHex = value => `#${value.toString(16).padStart(6,"0")}`;
+const nextPaint = () => new Promise(resolve => {
+  let frame;
+  const complete=()=>{
+    clearTimeout(timeout);
+    cancelAnimationFrame(frame);
+    resolve();
+  };
+  // Hidden or throttled tabs can defer animation frames indefinitely.
+  const timeout=setTimeout(complete,120);
+  frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(complete);});
+});
 
-export async function createViewer(canvas, { finishes: colors, models = defaultModels, accessories = {}, signal, onProgress, onInteract, onOrbit, onPerspective = () => {}, onEnvironmentRecovery = () => {} }) {
+export async function createViewer(canvas, { motorcycleId = defaultMotorcycle, finishes: colors, models = {}, accessories = {}, signal, onProgress, onInteract, onOrbit, onPerspective = () => {}, onEnvironmentRecovery = () => {} }) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true });
   if (!gl) throw new Error('WebGL indisponível');
   const { program, resources, environments, compile, dispose: disposeResources } = createWebGLResources(gl);
@@ -46,7 +56,9 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
     await nextPaint();
     signal.throwIfAborted();
 
-    const { bike, finishes, buildModel } = createBike();
+    const preferences = readViewPreferences();
+    let motorcycle = getMotorcycle(motorcycleId);
+    let model = createMotorcycle(motorcycle.id,{quality:preferences.quality});
     onProgress(68);
     await nextPaint();
     signal.throwIfAborted();
@@ -54,50 +66,121 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
     return await mountScene();
 
     async function mountScene() {
-      const { upload, batch, release } = createMeshBuffers(gl, resources);
+      const { upload, batch, release, wireframe } = createMeshBuffers(gl, resources);
       const drawScene = createSceneRenderer(gl, program, canvas, channels);
       disposeScene = drawScene.dispose;
-      const base = batch(bike.children,true);
-      const selected = {};
-      const active = {};
+      let diagnostic, parts={}, base, active={}, selected={}, appearance={}, indicatorSets={};
       let opaque, overlays, transparent, lamp, bikeBounds, windowDust;
+      let inspection='normal', orthographic=false, dashboard=false, tailMode='off';
+      const thumbnailCache=new Map();
       const headlight = createHeadlightController();
-      const appearance={...accessories};
-      const indicatorSets={};
       let indicatorMode='off', indicatorStart=0;
-      function mount(part,id) {
-        const options=part==='plate'?{rearFender:selected.rearFender}:appearance[part];
-        const model=buildModel[part](id,false,options);
-        swap(part,batch(model.children,true));
-        if (part==='headlight') lamp=headlightBeam(id,model.lightOrigin,model.lightEmitters);
-        if (model.indicatorEmitters) indicatorSets[part]=model.indicatorEmitters;
+
+      function buildPart(descriptor, instance, part, id, models, options) {
+        const geometry=instance.buildModel[part](id,false,descriptor.modelOptions(part,models,options));
+        const lights=geometry.lightEmitters
+          ? headlightBeam(id,geometry.lightOrigin,geometry.lightEmitters,descriptor.headlightProfile(id)) : undefined;
+        return {buffers:batch(geometry.children,true), geometry, lights, emitters:geometry.indicatorEmitters};
+      }
+      function install(descriptor,instance,config) {
+        const next={}, nextParts={}, nextIndicators={};
+        const defaults=descriptor.defaultModels;
+        const nextSelected=Object.fromEntries(Object.entries(defaults).map(([part,id])=>
+          [part,validMotorcycleModel(descriptor,part,config.models[part])?config.models[part]:id]));
+        const nextAppearance={...config.accessories};
+        let nextBase, nextLamp;
+        try {
+          nextBase=batch(instance.bike.children,true);
+          if (instance.fairings) {
+            next.fairings=batch(instance.fairings.children,true);
+            nextParts.fairings=instance.fairings;
+          }
+          const mountedVariants={...nextSelected};
+          for(const part of Object.keys(nextSelected))
+            Object.assign(mountedVariants,descriptor.linkedParts(part,nextSelected));
+          for(const [part,id] of Object.entries(mountedVariants)) {
+            const {buffers,geometry,lights,emitters}=buildPart(descriptor,instance,part,id,nextSelected,nextAppearance);
+            next[part]=buffers;
+            if(instance.buildMountInspection) nextParts[part]=geometry;
+            if(lights) nextLamp=lights;
+            if(emitters) nextIndicators[part]=emitters;
+          }
+        } catch (error) {
+          if(nextBase) release(nextBase);
+          for(const group of Object.values(next)) release(group);
+          throw error;
+        }
+        if(base) release(base);
+        for(const group of Object.values(active)) release(group);
+        model=instance;
+        motorcycle=descriptor;
+        base=nextBase;
+        active=next;
+        parts=nextParts;
+        selected=nextSelected;
+        appearance=nextAppearance;
+        lamp=nextLamp;
+        indicatorSets=nextIndicators;
+        model.applyFinishStyle?.(appearance.body?.finish);
+        model.setDashboard?.(dashboard);
+        model.setTailDemo?.(tailMode);
+        for (const [part,color] of Object.entries(config.finishes)) {
+          if (model.finishes[part]) applyColor(model.finishes[part],color);
+        }
+        collect();
+      }
+      function collect() {
+        if(diagnostic) {
+          release(diagnostic);
+          diagnostic=undefined;
+        }
+        const all=[base,...Object.values(active)];
+        bikeBounds=all.reduce((result,group)=>result.map((value,i)=>
+          i<3 ? Math.min(value,group.bounds[i]) : Math.max(value,group.bounds[i])),base.bounds);
+        const groups=[base,...Object.entries(active).filter(([part])=>
+          !['mechanical','anchors'].includes(inspection) || !motorcycle.hiddenForInspection?.includes(part)).map(([,group])=>group)];
+        opaque=groups.flatMap(group=>group.solids);
+        overlays=groups.flatMap(group=>group.decals);
+        transparent=groups.flatMap(group=>group.translucent);
+        if(inspection==='anchors' && model.buildMountInspection) {
+          diagnostic=batch(model.buildMountInspection().children);
+          opaque.push(...diagnostic.solids);
+        }
+        if(inspection==='wireframe' && model.buildMountInspection) {
+          diagnostic=wireframe([model.bike,...Object.values(parts)].flatMap(group=>group.children));
+        }
       }
       function choose(part,id,force=false) {
         const changed=selected[part]!==id;
         if (!changed && !force) return;
-        selected[part]=id;
-        mount(part,id);
-        if (changed && part==='rearFender' && selected.plate && !plateMountModels[selected.plate].points)
-          mount('plate',selected.plate);
-        const groups = [base,...Object.values(active)];
-        bikeBounds = groups.reduce((result,group)=>result.map((value,i)=>
-          i<3 ? Math.min(value,group.bounds[i]) : Math.max(value,group.bounds[i])),base.bounds);
-        opaque = groups.flatMap(group=>group.solids);
-        overlays = groups.flatMap(group=>group.decals);
-        transparent = groups.flatMap(group=>group.translucent);
+        const nextSelected={...selected,[part]:id};
+        const replacements={ [part]:id,...(changed?motorcycle.linkedParts(part,nextSelected):{}) };
+        const next={};
+        try {
+          for (const [key,variant] of Object.entries(replacements)) {
+            next[key]=buildPart(motorcycle,model,key,variant,nextSelected,appearance);
+          }
+        } catch (error) {
+          for (const {buffers} of Object.values(next)) release(buffers);
+          throw error;
+        }
+        selected=nextSelected;
+        for (const [key,{buffers,geometry,lights,emitters}] of Object.entries(next)) {
+          if(active[key]) release(active[key]);
+          active[key]=buffers;
+          if(model.buildMountInspection) parts[key]=geometry;
+          if(lights) lamp=lights;
+          if(emitters) indicatorSets[key]=emitters;
+          else delete indicatorSets[key];
+        }
+        collect();
       }
-      function swap(part, next) {
-        if (active[part]) release(active[part]);
-        active[part] = next;
-      }
-      for(const [part,id] of Object.entries(defaultModels))
-        choose(part,validModel(part,models[part]) ? models[part] : id);
+      install(motorcycle,model,{finishes:colors,models,accessories});
       const atmosphere = atmosphereGeometry();
       const beam = upload(atmosphere.slices,null,3);
       const dust = upload(atmosphere.dust,null,4);
       const lampAir = { ...beam, mode:6 };
       const sceneStart = performance.now();
-      const preferences = readViewPreferences();
       const environment = createEnvironmentManager({gl,textures:environments,batch,release,signal});
       try {
         await environment.select(preferences.environment,true);
@@ -113,11 +196,11 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
       let perspective = 'studio';
       const { camera, update, interact, focusPart, setView, setFov, zoom, reset, setAutoOrbit } =
-        createCameraController({ canvas, motion, options, render, onInteract, onOrbit: () => { perspective = ''; onOrbit(); } });
+        createCameraController({ canvas, motion, options, render, onInteract, getMotorcycle:()=>motorcycle, onOrbit: () => { perspective = ''; onOrbit(); } });
       function setPerspective(id, fov) {
-        if (!Object.hasOwn(cameraViews,id)) return;
+        if (!Object.hasOwn(motorcycle.cameraViews,id)) return;
         perspective = id;
-        const view = id === 'plate' ? plateView(selected.plate) : cameraViews[id][1];
+        const view = motorcycle.resolveCamera(id,selected);
         setView(Number.isFinite(fov) ? {...view,fov} : view);
         onPerspective(id);
       }
@@ -134,7 +217,7 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, mat.map.canvas);
         }
       }
-      for (const [part, color] of Object.entries(colors)) applyColor(finishes[part], color);
+
 
       function render() {
         if (!frame) frame = requestAnimationFrame(draw);
@@ -156,8 +239,8 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
         const backdrop = environment.at(now,motion.matches);
         if (!windowDust && backdrop.target.profile.aperture)
           windowDust = upload(atmosphere.windowDust,null,4);
-        drawScene({ camera, bikeBounds, focus:focusModes[preferences.focus].strength, windowDust, environment:backdrop, quality:graphicQuality[preferences.quality], opaque, overlays, transparent, beam, dust, sceneStart,
-          now, reducedMotion: motion.matches, lamp, lampAir, lampLevel: headlight.at(now) });
+        drawScene({ camera, bikeBounds, inspection, orthographic, useVehicleBounds:Boolean(motorcycle.initialCamera), focus:focusModes[preferences.focus].strength, windowDust, environment:backdrop, quality:graphicQuality[preferences.quality], wire:inspection==='wireframe'?diagnostic?.solids[0]:undefined, opaque, overlays, transparent, beam, dust, sceneStart,
+          now, reducedMotion: motion.matches, lamp, lampAir, lampLevel: inspection==='normal' && lamp ? headlight.at(now) : 0 });
         if (!motion.matches || moving || transitions.size || headlight.transitioning(now)) render();
       }
 
@@ -168,6 +251,47 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
       draw(performance.now());
       return {
         dispose,
+        async setMotorcycle(id,config) {
+          const descriptor=getMotorcycle(id);
+          await nextPaint();
+          signal.throwIfAborted();
+          const instance=createMotorcycle(id,{quality:preferences.quality});
+          install(descriptor,instance,config);
+          transitions.clear();
+          indicatorMode='off';
+          dashboard=false;
+          tailMode='off';
+          model.setDashboard?.(dashboard);
+          model.setTailDemo?.(tailMode);
+          inspection='normal';
+          orthographic=false;
+          collect();
+          setPerspective('studio',defaultFov);
+          cancelAnimationFrame(frame);
+          draw(performance.now());
+        },
+        setFinishStyle(id) {
+          if (!model.applyFinishStyle) return;
+          appearance.body={finish:id};
+          model.applyFinishStyle(id);
+          render();
+        },
+        setDashboard(enabled) {
+          dashboard=enabled;
+          model.setDashboard?.(enabled);
+          render();
+        },
+        setTailDemo(mode) {
+          tailMode=mode;
+          model.setTailDemo?.(mode);
+          render();
+        },
+        setInspection(mode,ortho) {
+          inspection=mode;
+          orthographic=ortho;
+          collect();
+          render();
+        },
         get viewPreferences() { return {...preferences, environment:environment.active}; },
         async setStudio(id) {
           if (!await environment.select(id,motion.matches)) return false;
@@ -186,6 +310,14 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
         },
         setQuality(id) {
           if (!Object.hasOwn(graphicQuality,id)) return;
+          if (preferences.quality===id) return;
+          if (motorcycle.initialCamera) {
+            const finishes=Object.fromEntries(Object.entries(model.finishes).map(([part,mat])=>[
+              part,transitions.has(mat)?rgbHex(transitions.get(mat).value):rgbHex(mat.color.value)
+            ]));
+            install(motorcycle,createMotorcycle(motorcycle.id,{quality:id}),{finishes,models:selected,accessories:appearance});
+            transitions.clear();
+          }
           preferences.quality=id;
           saveViewPreferences(preferences);
           render();
@@ -201,13 +333,13 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           render();
         },
         setAccessoryOptions(part,options,id=selected[part]) {
-          if (!validModel(part,id)) return;
+          if (!validMotorcycleModel(motorcycle,part,id)) return;
           appearance[part]={...options};
           choose(part,id,true);
           render();
         },
         setModel(part,id) {
-          if (!validModel(part,id)) return;
+          if (!validMotorcycleModel(motorcycle,part,id)) return;
           interact(0,true);
           choose(part,id);
           if (part === 'plate' && perspective === 'plate') setPerspective('plate');
@@ -217,7 +349,13 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
           const directions = {tailLight:[-.9,.20,.42],headlight:[.90,.22,.32],mirrors:[-.55,.27,.72],
             wheels:[.23,.13,.95],tires:[.75,.30,.66],frontFender:[.42,.53,.87],rearFender:[-.64,.48,.86],
             frontIndicators:[.88,.23,.36],rearIndicators:[-.88,.23,.36],plate:[-.90,.18,id==='sideLeft'?-.41:.41]};
-          return modelThumbnail(buildModel[part](id,true),transform,directions[part]);
+          const key=`${motorcycle.id}:${part}:${id}`;
+          if (!thumbnailCache.has(key))
+            thumbnailCache.set(key,modelThumbnail(model.buildModel[part](id,true),transform,directions[part] ?? [.57,.33,.75]));
+          const source=thumbnailCache.get(key);
+          const canvas=source.cloneNode();
+          canvas.getContext('2d').drawImage(source,0,0);
+          return canvas;
         },
         focusPart(part) {
           if (part === 'headlight' && perspective === 'lightTest') return;
@@ -231,11 +369,12 @@ export async function createViewer(canvas, { finishes: colors, models = defaultM
         reset() { perspective = 'studio'; reset(); },
         color(part, value) {
           interact();
-          const mat = finishes[part];
+          const mat = model.finishes[part];
+          if(!mat) return;
           const to = Number.parseInt(value.slice(1), 16);
           transitions.delete(mat);
           if (mat.color.value !== to) {
-            transitions.set(mat, { from: channels(mat.color.value), to: channels(to), start: performance.now() });
+            transitions.set(mat, { from: channels(mat.color.value), to: channels(to), value:to, start: performance.now() });
           }
           render();
         }

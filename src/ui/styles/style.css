@@ -231,3 +231,50 @@ dialog p { color:var(--secondary); margin-top:var(--s2); line-height:1.5; }
   .camera-perspective { width:86px; }
   .camera-controls { padding-inline:2px; }
 }
+
+[data-editor-content] { min-height:0; }
+[data-editor-content][inert] { visibility:hidden; }
+.top:has(.motorcycle-selector) { column-gap:var(--s3); }
+.motorcycle-selector { min-width:0; margin-inline-end:auto; }
+.motorcycle-selector > button {
+  display:flex; align-items:center; gap:var(--s2); min-height:var(--target); max-width:100%;
+  padding-inline:var(--s3); border:1px solid var(--line); border-radius:var(--radius);
+  color:var(--text); background:var(--surface); white-space:nowrap;
+}
+.motorcycle-selector > button span { overflow:hidden; text-overflow:ellipsis; }
+.motorcycle-selector > button svg { width:14px; height:14px; flex:none; }
+#motorcycle-options {
+  position:fixed; inset:var(--header) auto auto var(--s4); margin:0;
+  width:min(360px,calc(100vw - 2 * var(--s4))); padding:var(--s2);
+  border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--text);
+}
+#motorcycle-options > button {
+  width:100%; min-height:56px; display:flex; align-items:center; gap:var(--s2);
+  background:var(--raised); border:1px solid var(--line); border-radius:var(--radius);
+  text-align:left; padding:var(--s2); color:var(--text);
+}
+#motorcycle-options > button + button { margin-top:var(--s1); }
+#motorcycle-options > button[aria-pressed="true"] { border-color:var(--accent); }
+#motorcycle-options strong, #motorcycle-options small { display:block; }
+#motorcycle-options small, #motorcycle-options [role="status"] { color:var(--secondary); }
+#motorcycle-options canvas { width:94px; height:auto; flex:none; }
+#motorcycle-options [role="status"]:not(:empty) { margin:var(--s2); }
+.inspection-controls:not([hidden]) { display:grid; gap:var(--s2); margin-top:var(--s3); }
+.inspection-controls label { gap:var(--s2); }
+.viewer-settings .inspection-controls input { width:auto; }
+.color-input input { width:58px; height:42px; padding:4px; border:1px solid var(--line); background:var(--raised); }
+.category-home > .part-picker { margin-bottom:var(--s3); }
+@media (max-width:700px) {
+  [data-editor-content] { display:flex; flex:1; }
+  [data-editor-content] > .editor-body { flex:1; min-width:0; }
+}
+@media (max-width:480px) {
+  .top .brand { font-size:17px; }
+  .top .presentation { width:var(--target); justify-content:center; padding:0; }
+  .top .presentation svg { display:block; }
+  .top .presentation span { display:none; }
+}
+@media (max-width:430px) {
+  .motorcycle-selector > button { padding-inline:var(--s2); }
+  .top:has(.motorcycle-selector) { column-gap:var(--s1); padding-inline:var(--s2); }
+}
